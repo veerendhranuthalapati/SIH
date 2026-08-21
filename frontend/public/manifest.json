@@ -1,0 +1,10 @@
+{
+  "name": "KISANLINK AI",
+  "short_name": "KISANLINK",
+  "description": "AI-powered farm-to-market decision intelligence",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#16a34a",
+  "icons": []
+}
