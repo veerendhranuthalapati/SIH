@@ -93,6 +93,10 @@ export const api = {
   recommend: (listingId: number) => apiFetch<any>(`/api/recommendations/listing/${listingId}`),
   sellingStrategy: (data: object) =>
     apiFetch<any>('/api/v1/recommendations/selling-strategy', { method: 'POST', body: JSON.stringify(data) }),
+  marketOpportunities: (data: object) =>
+    apiFetch<any>('/api/v1/recommendations/market-opportunities', { method: 'POST', body: JSON.stringify(data) }),
+  simulate: (data: object) =>
+    apiFetch<any>('/api/v1/recommendations/simulate', { method: 'POST', body: JSON.stringify(data) }),
   analyze: (params: Record<string, string | number>) => {
     const q = new URLSearchParams(params as Record<string, string>).toString();
     return apiFetch<any>(`/api/recommendations/analyze?${q}`, { method: 'POST' });

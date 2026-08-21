@@ -342,6 +342,103 @@ class SellingStrategyResponse(BaseModel):
     models_used: dict = {}
 
 
+class RankingWeightsIn(BaseModel):
+    net_realization: float = Field(default=0.45, ge=0)
+    demand: float = Field(default=0.20, ge=0)
+    logistics: float = Field(default=0.15, ge=0)
+    confidence: float = Field(default=0.10, ge=0)
+    timing: float = Field(default=0.10, ge=0)
+
+
+class MarketOpportunitiesRequest(BaseModel):
+    crop_name: str = Field(min_length=1)
+    quantity_kg: float = Field(gt=0)
+    quality_grade: str = "A"
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    location_name: str | None = None
+    expected_harvest_date: datetime
+    ranking_weights: RankingWeightsIn | None = None
+
+    _tz = field_validator("expected_harvest_date", mode="after")(_naive_utc)
+
+
+class RankedMarketOut(BaseModel):
+    market_name: str
+    city: str
+    district: str | None = None
+    state: str | None = None
+    latitude: float
+    longitude: float
+    expected_price_per_kg: float
+    price_trend: str
+    distance_km: float
+    logistics_cost_per_kg: float
+    logistics_cost_total: float
+    gross_revenue_total: float
+    transaction_cost_total: float
+    net_realization_per_kg: float
+    net_realization_total: float
+    demand_score: float
+    confidence: float
+    risk_score: float
+    risk_label: str
+    rank_score: float
+    rank_components: dict = {}
+    rank: int = 0
+    reasons: list[str] = []
+    data_stale: bool = False
+    default_estimate: bool = False
+    latest_price_date: datetime | None = None
+
+
+class MarketOpportunitiesResponse(BaseModel):
+    status: str = "ok"
+    recommended_market: RankedMarketOut | None = None
+    alternatives: list[RankedMarketOut] = []
+    comparison: list[RankedMarketOut] = []
+    weights_used: dict = {}
+    formula: str = ""
+    explanation: str = ""
+    excluded_markets: list[dict] = []
+    recommended_channel: str | None = None
+    recommended_buyer: str | None = None
+    selling_window: dict | None = None
+    models_used: dict = {}
+    disclaimer: str = ""
+
+
+class ScenarioRequest(BaseModel):
+    quantity_kg: float = Field(gt=0)
+    expected_price_per_kg: float = Field(ge=0)
+    quality_grade: str = "A"
+    channel: str = "b2c"
+    distance_km: float | None = Field(default=None, ge=0)
+    logistics_cost_per_kg: float | None = Field(default=None, ge=0)
+    logistics_rate_per_km_per_kg: float | None = Field(default=None, gt=0)
+    platform_fee_percent: float | None = Field(default=None, ge=0, le=15)
+    crop_name: str | None = None
+    sale_date: datetime | None = None
+    expected_harvest_date: datetime | None = None
+
+    @field_validator("channel")
+    @classmethod
+    def _valid_channel(cls, v: str) -> str:
+        v = v.lower().strip()
+        if v not in ("b2c", "b2b"):
+            raise ValueError("channel must be 'b2c' or 'b2b'")
+        return v
+
+    _tz_sale = field_validator("sale_date", mode="after")(_naive_utc)
+    _tz_harvest = field_validator("expected_harvest_date", mode="after")(_naive_utc)
+
+
+class ScenarioResponse(BaseModel):
+    scenario: dict
+    seasonality_note: str | None = None
+    disclaimer: str
+
+
 class OpportunityOut(BaseModel):
     procurement_id: int
     buyer_name: str
