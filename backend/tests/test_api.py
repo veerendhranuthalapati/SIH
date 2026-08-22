@@ -383,3 +383,74 @@ def test_notifications_created_on_order_and_marked_read(client, consumer_token):
     others_inbox = client.get("/api/notifications", headers={"Authorization": f"Bearer {other}"})
     assert others_inbox.status_code == 200
     assert all(n["id"] != placed[0]["id"] for n in others_inbox.json()["items"])
+
+
+def test_route_as_buyer_auto_assigns_logistics_provider(client):
+    """Regression: buyer-run route optimization used to create shipments with
+    logistics_provider_id=None, which no logistics user could ever claim."""
+    buyer = login(client, "buyer@kisanlink.demo")
+    logistics = login(client, "logistics@kisanlink.demo")
+    deadline = (datetime.utcnow() + timedelta(days=7)).isoformat()
+    created = client.post(
+        "/api/procurement/requests",
+        json={
+            "crop_name": "Tomato",
+            "quantity_kg": 2500,
+            "quality_grade": "A",
+            "target_region": "Karnataka",
+            "delivery_deadline": deadline,
+            "max_price_per_kg": 28.0,
+        },
+        headers={"Authorization": f"Bearer {buyer}"},
+    )
+    assert created.status_code == 200, created.text
+    req_id = created.json()["id"]
+
+    agg = client.post(
+        f"/api/procurement/requests/{req_id}/aggregate",
+        headers={"Authorization": f"Bearer {buyer}"},
+    )
+    assert agg.status_code == 200, agg.text
+    agg_id = agg.json()["id"]
+
+    for email in (
+        "ravi@kisanlink.demo",
+        "farmer_a@kisanlink.demo",
+        "farmer_b@kisanlink.demo",
+        "farmer_c@kisanlink.demo",
+    ):
+        tok = login(client, email)
+        mine = client.get("/api/procurement/aggregations/mine", headers={"Authorization": f"Bearer {tok}"}).json()
+        for plan in mine:
+            if plan["aggregation_id"] != agg_id:
+                continue
+            for item in plan["items"]:
+                r = client.post(
+                    f"/api/procurement/aggregations/{agg_id}/items/{item['id']}/accept",
+                    headers={"Authorization": f"Bearer {tok}"},
+                )
+                assert r.status_code == 200, r.text
+
+    confirmed = client.post(
+        f"/api/procurement/aggregations/{agg_id}/confirm",
+        headers={"Authorization": f"Bearer {buyer}"},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    order_id = confirmed.json()["order_id"]
+
+    route = client.post(
+        f"/api/procurement/aggregations/{agg_id}/route",
+        headers={"Authorization": f"Bearer {buyer}"},
+    )
+    assert route.status_code == 200, route.text
+
+    mine = client.get("/api/shipments/mine", headers={"Authorization": f"Bearer {logistics}"})
+    assert mine.status_code == 200
+    shipments = [s for s in mine.json() if s["order_id"] == order_id]
+    assert len(shipments) >= 1, "Logistics provider must see buyer-planned shipments"
+
+    step = client.patch(
+        f"/api/shipments/{shipments[0]['id']}/status?new_status=picked_up",
+        headers={"Authorization": f"Bearer {logistics}"},
+    )
+    assert step.status_code == 200, step.text

@@ -59,13 +59,6 @@ export default function MarketMap({ origin, markets, height = 360 }: Props) {
   const center = geo
     ? `${((geo.minLng + geo.maxLng) / 2).toFixed(4)},${((geo.minLat + geo.maxLat) / 2).toFixed(4)},6`
     : '';
-  const markersParam = pts.length
-    ? encodeURIComponent(
-        'pin-s+' +
-          pts.map(() => '').join(''),
-      )
-    : '';
-  void markersParam; // pins are drawn in SVG for full label control
 
   const mapboxUrl =
     token && geo && !mapboxFailed && origin

@@ -579,12 +579,20 @@ def optimize_route(
         db.query(Shipment).filter(Shipment.order_id == order.id).count()
     )
     if existing_shipments == 0:
+        # Shipments planned by a non-logistics user are auto-assigned to the
+        # first active logistics provider so they can actually be fulfilled.
+        provider_id = current_user.id if current_user.role == UserRole.LOGISTICS else (
+            db.query(User.id)
+            .filter(User.role == UserRole.LOGISTICS, User.is_active == True)  # noqa: E712
+            .order_by(User.id)
+            .scalar()
+        )
         for stop in route.ordered_stops:
             if stop["type"] == "pickup":
                 db.add(
                     Shipment(
                         order_id=order.id,
-                        logistics_provider_id=current_user.id if current_user.role == UserRole.LOGISTICS else None,
+                        logistics_provider_id=provider_id,
                         pickup_latitude=stop.get("latitude") or 12.9716,
                         pickup_longitude=stop.get("longitude") or 77.5946,
                         delivery_latitude=12.9141,

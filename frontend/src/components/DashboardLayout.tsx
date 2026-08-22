@@ -11,6 +11,7 @@ const NAV: Record<string, { label: string; href: string }[]> = {
     { label: 'My Listings', href: '/dashboard/farmer/listings' },
     { label: 'Sales', href: '/dashboard/farmer/sales' },
     { label: 'AI Recommendation', href: '/dashboard/farmer/recommend' },
+    { label: 'Market Opportunities', href: '/dashboard/farmer/market-opportunities' },
     { label: 'B2B Opportunities', href: '/dashboard/farmer/opportunities' },
     { label: 'Market Prices', href: '/dashboard/farmer/prices' },
     { label: 'Voice', href: '/dashboard/farmer/voice' },
