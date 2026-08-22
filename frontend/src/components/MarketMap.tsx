@@ -18,6 +18,10 @@ interface Props {
   origin: { latitude: number; longitude: number; label: string } | null;
   markets: MarketPoint[];
   height?: number;
+  /** City currently highlighted from the ranking list (card ↔ map linkage). */
+  activeCity?: string | null;
+  /** Called when a market marker is clicked (map ↔ card linkage). */
+  onSelectCity?: (city: string) => void;
 }
 
 /**
@@ -26,7 +30,7 @@ interface Props {
  * underneath; any load failure falls back to the grid background.
  * Shows candidate markets with expected net realization, price and distance.
  */
-export default function MarketMap({ origin, markets, height = 360 }: Props) {
+export default function MarketMap({ origin, markets, height = 360, activeCity, onSelectCity }: Props) {
   const [mapboxFailed, setMapboxFailed] = useState(false);
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 
@@ -122,15 +126,21 @@ export default function MarketMap({ origin, markets, height = 360 }: Props) {
 
         {pts.map((m, i) => {
           const p = project(m.latitude, m.longitude);
-          const color = m.is_best ? '#16a34a' : '#2563eb';
+          const color = m.is_best ? '#387A4A' : '#D2901F';
+          const active = activeCity != null && m.city === activeCity;
           return (
-            <g key={`m${i}`}>
-              <circle cx={p.x} cy={p.y} r={13} fill={color} stroke="#fff" strokeWidth={2} />
+            <g
+              key={`m${i}`}
+              onClick={onSelectCity ? () => onSelectCity(m.city) : undefined}
+              style={onSelectCity ? { cursor: 'pointer' } : undefined}
+            >
+              {active && <circle cx={p.x} cy={p.y} r={21} fill="none" stroke="#11151A" strokeWidth={2.5} opacity={0.85} />}
+              <circle cx={p.x} cy={p.y} r={active ? 16 : 13} fill={color} stroke="#fff" strokeWidth={2} />
               <text x={p.x} y={p.y + 4} textAnchor="middle" fontSize={11} fill="#fff" fontWeight="bold">
                 {m.rank ?? ''}
               </text>
               <g transform={`translate(${p.x}, ${p.y + 20})`}>
-                <rect x={-52} y={-10} width={104} height={30} rx={5} fill="#ffffff" opacity={0.92} stroke="#e2e8f0" />
+                <rect x={-52} y={-10} width={104} height={30} rx={5} fill="#ffffff" opacity={active ? 0.98 : 0.92} stroke={active ? '#11151A' : '#e2e8f0'} strokeWidth={active ? 1.6 : 1} />
                 <text x={0} y={1} textAnchor="middle" fontSize={10} fill="#1e293b" fontWeight="bold">{m.city}</text>
                 <text x={0} y={13} textAnchor="middle" fontSize={9} fill="#475569">
                   ₹{m.net_realization_per_kg}/kg net · ₹{m.expected_price_per_kg} · {Math.round(m.distance_km)}km
@@ -142,9 +152,9 @@ export default function MarketMap({ origin, markets, height = 360 }: Props) {
       </svg>
 
       <div className="absolute bottom-2 left-2 flex gap-3 text-xs bg-white/85 rounded px-2 py-1">
-        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-slate-700 inline-block" />Your farm</span>
-        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-green-600 inline-block" />Best market</span>
-        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-600 inline-block" />Alternative</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-charcoal-800 inline-block" />Your farm</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full inline-block" style={{ background: '#387A4A' }} />Best market</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full inline-block" style={{ background: '#D2901F' }} />Alternative</span>
       </div>
       <div className="absolute top-2 right-2 text-[10px] bg-white/85 rounded px-2 py-1 text-gray-500">
         Estimated distances — straight line, not road distance
