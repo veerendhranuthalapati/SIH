@@ -3,32 +3,217 @@
 @tailwind utilities;
 
 :root {
-  --foreground: #14532d;
-  --background: #f8fafc;
+  --canvas: #f4f1e8;
+  --ink: #11151a;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 420px at 110% -5%, rgba(95, 175, 114, 0.10), transparent 60%),
+    radial-gradient(900px 380px at -8% -8%, rgba(215, 198, 164, 0.22), transparent 55%),
+    var(--canvas);
   min-height: 100vh;
+  font-feature-settings: 'cv02', 'cv03', 'cv04';
 }
+
+::selection {
+  background: rgba(95, 175, 114, 0.35);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c6ad82 transparent;
+}
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #d7c6a4;
+  border-radius: 8px;
+}
+
+/* ---------------- Surfaces ---------------- */
 
 .card {
-  @apply bg-white rounded-xl shadow-sm border border-gray-100 p-6;
+  @apply rounded-xl border border-charcoal-900/[0.08] bg-white p-6 shadow-panel;
 }
 
+.subpanel {
+  @apply rounded-lg border border-charcoal-900/[0.07] bg-rice-50 p-4;
+}
+
+/* Deep-forest decision hero — the dominant surface on any screen */
+.panel-hero {
+  @apply relative overflow-hidden rounded-xl text-rice-50 shadow-hero;
+  background:
+    radial-gradient(720px 300px at 88% -40%, rgba(229, 168, 59, 0.16), transparent 60%),
+    linear-gradient(150deg, #17452f 0%, #12372a 45%, #0e2c21 100%);
+}
+
+.panel-intel {
+  @apply rounded-xl border border-gold-400/30 bg-gold-100/50;
+}
+
+.panel-dark {
+  @apply rounded-xl bg-charcoal-900 text-rice-100 shadow-lift;
+}
+
+/* Narrative (Mode A) full-bleed section */
+.scene {
+  @apply relative overflow-hidden bg-forest-900 text-rice-50;
+}
+
+/* ---------------- Typography ---------------- */
+
+.label-micro {
+  @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-forest-500;
+}
+
+.label-micro-light {
+  @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-charcoal-400;
+}
+
+.label-micro-onhero {
+  @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-rice-200/70;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.display-hero {
+  @apply num font-bold leading-none tracking-tight text-white;
+}
+
+.mono-note {
+  @apply font-mono text-xs text-charcoal-500 break-all;
+}
+
+.headline {
+  @apply font-bold tracking-tight text-forest-700;
+}
+
+/* ---------------- Controls ---------------- */
+
 .btn-primary {
-  @apply bg-kisan-600 hover:bg-kisan-700 text-white font-medium px-4 py-2 rounded-lg transition disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 bg-forest-600 hover:bg-forest-700 text-white font-semibold px-4 py-2.5 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed shadow-panel;
+}
+
+.btn-accent {
+  @apply inline-flex items-center justify-center gap-2 bg-gold-400 hover:bg-gold-300 text-charcoal-900 font-bold px-4 py-2.5 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed;
+}
+
+.btn-onhero {
+  @apply inline-flex items-center justify-center gap-2 bg-rice-50 hover:bg-white text-forest-800 font-bold px-4 py-2.5 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed;
 }
 
 .btn-secondary {
-  @apply bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium px-4 py-2 rounded-lg transition;
+  @apply inline-flex items-center justify-center gap-2 bg-white border border-charcoal-900/15 hover:border-forest-500 hover:bg-forest-50 text-charcoal-700 font-medium px-4 py-2.5 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed;
+}
+
+.btn-ghost {
+  @apply inline-flex items-center justify-center gap-2 text-forest-600 hover:text-forest-800 font-medium px-3 py-1.5 rounded-md transition disabled:opacity-40;
 }
 
 .input {
-  @apply w-full border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-kisan-500;
+  @apply w-full bg-white border border-charcoal-900/15 rounded-lg px-3 py-2.5 text-sm text-charcoal-900 placeholder-charcoal-300 focus:outline-none focus:ring-2 focus:ring-leaf-400/70 focus:border-leaf-400 transition;
+}
+
+select.input option {
+  @apply bg-white text-charcoal-900;
 }
 
 .badge {
-  @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+  @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-wide border;
+  @apply bg-charcoal-50 border-charcoal-900/10 text-charcoal-600;
+}
+
+.badge-good {
+  @apply bg-leaf-100 border-leaf-300/60 text-leaf-800;
+}
+
+.badge-warn {
+  @apply bg-gold-100 border-gold-300/70 text-gold-700;
+}
+
+.badge-bad {
+  @apply bg-red-50 border-red-200 text-red-700;
+}
+
+.badge-info {
+  @apply bg-forest-50 border-forest-200 text-forest-600;
+}
+
+.badge-onhero {
+  @apply bg-white/10 border-white/20 text-rice-100 backdrop-blur-sm;
+}
+
+/* ---------------- Data display ---------------- */
+
+.meter {
+  @apply h-1.5 w-full rounded-full bg-charcoal-900/[0.08] overflow-hidden;
+}
+
+.meter-fill {
+  @apply h-full rounded-full;
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.table-intel {
+  @apply w-full text-sm;
+}
+.table-intel thead th {
+  @apply label-micro-light text-left py-2.5 px-3 border-b border-charcoal-900/10 whitespace-nowrap;
+}
+.table-intel tbody td {
+  @apply py-3 px-3 border-b border-charcoal-900/[0.06] align-middle;
+}
+.table-intel tbody tr:last-child td {
+  @apply border-b-0;
+}
+
+.row-selectable {
+  @apply cursor-pointer transition-colors hover:bg-leaf-50/70;
+}
+.row-selected {
+  @apply bg-leaf-100/60 shadow-[inset_3px_0_0_0_theme(colors.forest.600)];
+}
+
+/* ---------------- Motion (restrained) ---------------- */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-rise {
+  animation: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid theme('colors.forest.500');
+  outline-offset: 2px;
+  border-radius: 4px;
 }
