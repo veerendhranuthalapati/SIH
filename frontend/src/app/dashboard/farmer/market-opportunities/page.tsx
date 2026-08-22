@@ -2,7 +2,16 @@
 
 import DashboardLayout from '@/components/DashboardLayout';
 import MarketMap from '@/components/MarketMap';
-import { api } from '@/lib/api';
+import { api, getUser } from '@/lib/api';
+import {
+  AnalyzingPanel,
+  ConfidenceRing,
+  DEMAND_HINT,
+  InfoHint,
+  Metric,
+  MicroLabel,
+  NetWaterfall,
+} from '@/components/ui';
 import { DISCLAIMER, simulateScenario, type ScenarioOutput } from '@/lib/simulator';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
@@ -172,16 +181,39 @@ function OpportunitiesContent() {
   const maxChartNet = baselineScenarios.length ? Math.max(...baselineScenarios.map((s) => Math.abs(s.netTotal)), 1) : 1;
   const maxNetPerKg = result?.comparison?.length ? Math.max(...result.comparison.map((m) => m.net_realization_per_kg)) : 1;
 
+  const user = getUser();
+  const selectedListing = listings.find((l) => l.id === selectedId) ?? null;
+  const rec = result?.recommended_market ?? null;
+  // "Why not the closest?" — nearest market vs the recommendation, from real values.
+  const closest = useMemo(
+    () => (result?.comparison?.length ? [...result.comparison].sort((a, b) => a.distance_km - b.distance_km)[0] : null),
+    [result],
+  );
+  const closestDelta =
+    rec && closest && closest.city !== rec.city
+      ? {
+          netGap: rec.net_realization_per_kg - closest.net_realization_per_kg,
+          totalGap: rec.net_realization_total - closest.net_realization_total,
+          extraKm: Math.round(rec.distance_km - closest.distance_km),
+        }
+      : null;
+
   return (
     <DashboardLayout>
-      <h1 className="text-2xl font-bold">Market Opportunities</h1>
-      <p className="text-gray-600 mt-1">
-        Compare regional markets by expected net realization — price minus estimated transport and fees.
-      </p>
-      <div className="mt-3 card bg-blue-50 border-blue-100 text-sm text-blue-900 flex gap-2 items-start">
-        <span>ℹ️</span>
-        <span>{DISCLAIMER}</span>
+      <MicroLabel>Market intelligence</MicroLabel>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h1 className="display-hero text-3xl md:text-5xl text-charcoal-900 mt-1">
+          Where should {user?.full_name?.split(' ')[0]?.toLowerCase() || 'you'} sell?
+        </h1>
+        <InfoHint text={DISCLAIMER} />
       </div>
+      {selectedListing && (
+        <p className="text-charcoal-500 mt-2 text-sm md:text-base">
+          {Number(simQty).toLocaleString()} kg Grade-{simGrade} {selectedListing.crop_name}
+          {farm?.location_name ? ` · ${farm.location_name}` : ''}
+          {simHarvestDate ? ` · harvest ${new Date(simHarvestDate).toLocaleDateString()}` : ''}
+        </p>
+      )}
 
       <div className="mt-4 card space-y-4">
         <div className="grid md:grid-cols-4 gap-4">
@@ -211,8 +243,12 @@ function OpportunitiesContent() {
             </button>
           </div>
         </div>
-        {!farm && <p className="text-sm text-gray-500">Set up your farm profile to use your location for distance estimates.</p>}
+        {!farm && <p className="text-sm text-charcoal-500">Set up your farm profile to use your location for distance estimates.</p>}
         {error && <p className="text-red-600 text-sm">{error}</p>}
+        <AnalyzingPanel
+          active={loading}
+          steps={['Analyzing market prices', 'Analyzing demand', 'Calculating logistics', 'Comparing net realization']}
+        />
       </div>
 
       {result && result.status !== 'ok' && (
@@ -224,72 +260,164 @@ function OpportunitiesContent() {
 
       {result?.recommended_market && (
         <>
-          {/* BEST OPPORTUNITY */}
-          <div className="mt-4 card bg-kisan-50 border-kisan-200">
-            <div className="flex justify-between items-start">
+          {/* BEST MARKET HERO */}
+          <div className="panel-hero p-6 md:p-8 mt-5 animate-rise">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-sm text-kisan-700 font-medium uppercase tracking-wide">Best opportunity (estimated)</p>
-                <h2 className="text-3xl font-bold text-kisan-900">{result.recommended_market.city}</h2>
-                <p className="text-gray-600">{result.recommended_market.market_name}{result.recommended_market.district ? ` · ${result.recommended_market.district}` : ''}</p>
+                <p className="label-micro-onhero">#1 Best market</p>
+                <h2 className="display-hero text-4xl md:text-5xl mt-1">{result.recommended_market.city}</h2>
+                <p className="text-rice-200/75 text-sm mt-1.5">
+                  {result.recommended_market.market_name}
+                  {result.recommended_market.district ? ` · ${result.recommended_market.district}` : ''} ·{' '}
+                  {Math.round(result.recommended_market.distance_km)} km from your farm
+                </p>
               </div>
-              <div className="flex flex-wrap gap-2 justify-end">
-                <span className="badge bg-white text-kisan-800 capitalize">Confidence: {(result.recommended_market.confidence * 100).toFixed(0)}%</span>
-                <span className={`badge capitalize ${result.recommended_market.risk_label === 'low' ? 'bg-green-100 text-green-800' : result.recommended_market.risk_label === 'medium' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'}`}>
-                  Risk: {result.recommended_market.risk_label}
-                </span>
-                <span className="badge bg-white text-kisan-800 capitalize">Trend: {result.recommended_market.price_trend}</span>
-                {result.recommended_channel && (
-                  <span className="badge bg-white text-kisan-800">
-                    Suggested channel: {result.recommended_channel.toUpperCase()}{result.recommended_buyer ? ` · ${result.recommended_buyer}` : ''}
-                  </span>
+              <ConfidenceRing value={result.recommended_market.confidence} onHero />
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-5 mt-6 pt-5 border-t border-white/10">
+              <Metric label="Expected price" value={`${inr(result.recommended_market.expected_price_per_kg)}/kg`} sub={`trend: ${result.recommended_market.price_trend}`} onHero />
+              <Metric label="Logistics" value={`${inr(result.recommended_market.logistics_cost_per_kg)}/kg`} sub={`${Math.round(result.recommended_market.distance_km)} km haul`} onHero />
+              <Metric
+                label="Demand index"
+                value={`${Number(result.recommended_market.demand_score).toFixed(0)}/100`}
+                onHero
+              />
+              <Metric
+                label="Expected net realization"
+                value={`${inr(result.recommended_market.net_realization_per_kg)}/kg`}
+                sub={`${inr(result.recommended_market.net_realization_total)} total`}
+                tone="accent"
+                onHero
+              />
+            </div>
+
+            <div className="mt-6 pt-5 border-t border-white/10 grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6">
+              <NetWaterfall
+                netLabel="Open-market net / kg"
+                rows={[
+                  { label: 'Expected price', amount: result.recommended_market.expected_price_per_kg, kind: 'plus' },
+                  {
+                    label: 'Logistics',
+                    amount: result.recommended_market.logistics_cost_per_kg,
+                    kind: 'minus',
+                    note: `${Math.round(result.recommended_market.distance_km)} km`,
+                  },
+                  {
+                    label: 'Fees',
+                    amount: result.recommended_market.transaction_cost_total / Math.max(Number(simQty) || 1, 1),
+                    kind: 'minus',
+                    note: 'market + platform',
+                  },
+                ]}
+                net={result.recommended_market.net_realization_per_kg}
+              />
+              <div className="flex flex-col justify-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <InfoHint dark text={DEMAND_HINT} />
+                  <span className="badge badge-onhero capitalize">Risk: {result.recommended_market.risk_label}</span>
+                  {result.recommended_channel && (
+                    <span className="badge badge-onhero">
+                      Suggested channel: {result.recommended_channel.toUpperCase()}
+                      {result.recommended_buyer ? ` · ${result.recommended_buyer}` : ''}
+                    </span>
+                  )}
+                </div>
+                {(result.recommended_market.data_stale || result.recommended_market.default_estimate) && (
+                  <p className="text-xs text-gold-300 leading-relaxed">
+                    Data quality notice:{result.recommended_market.default_estimate ? ' no recent price history for this crop here — platform default estimate used.' : ''}
+                    {result.recommended_market.data_stale ? ' Latest market data is older than 10 days.' : ''}
+                  </p>
+                )}
+                {result.selling_window && (
+                  <p className="text-sm text-rice-200/80">
+                    Forecast selling window:{' '}
+                    <strong className="text-rice-50">
+                      {new Date(result.selling_window.start).toLocaleDateString()} — {new Date(result.selling_window.end).toLocaleDateString()}
+                    </strong>
+                  </p>
                 )}
               </div>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-4 pt-3 border-t border-kisan-100 text-center md:text-left">
-              <div><p className="text-xs text-gray-500">Expected price</p><p className="text-lg font-bold">{inr(result.recommended_market.expected_price_per_kg)}/kg</p></div>
-              <div><p className="text-xs text-gray-500">Est. logistics</p><p className="text-lg font-bold">{inr(result.recommended_market.logistics_cost_per_kg)}/kg</p><p className="text-xs text-gray-400">{Math.round(result.recommended_market.distance_km)} km</p></div>
-              <div><p className="text-xs text-gray-500">Demand forecast</p><p className="text-lg font-bold">{result.recommended_market.demand_score.toFixed(0)}/100</p></div>
-              <div><p className="text-xs text-gray-500">Expected net/kg</p><p className="text-lg font-bold text-kisan-700">{inr(result.recommended_market.net_realization_per_kg)}</p></div>
-              <div><p className="text-xs text-gray-500">Expected net total</p><p className="text-xl font-bold text-kisan-700">{inr(result.recommended_market.net_realization_total)}</p></div>
-            </div>
-            {(result.recommended_market.data_stale || result.recommended_market.default_estimate) && (
-              <p className="text-xs text-amber-700 mt-3">
-                ⚠ Data quality notice:{result.recommended_market.default_estimate ? ' no recent price history for this crop here — platform default estimate used. ' : ''}
-                {result.recommended_market.data_stale ? ' Latest market data is older than 10 days.' : ''}
-              </p>
-            )}
-            {result.selling_window && (
-              <p className="text-sm text-gray-600 mt-3">
-                Forecast selling window: <strong>{new Date(result.selling_window.start).toLocaleDateString()} — {new Date(result.selling_window.end).toLocaleDateString()}</strong>
-              </p>
-            )}
           </div>
 
-          {/* WHY */}
-          <div className="mt-4 card border-l-4 border-l-kisan-500">
-            <details open>
-              <summary className="font-semibold cursor-pointer">Why? — reasoning behind this ranking</summary>
-              <p className="mt-2 text-sm text-gray-700 leading-relaxed">{result.explanation}</p>
-              <ul className="mt-3 space-y-1.5">
-                {result.recommended_market.reasons.map((r, i) => (
-                  <li key={i} className="flex gap-2 text-sm text-gray-600"><span className="text-kisan-600">✓</span>{r}</li>
-                ))}
-              </ul>
-              <div className="mt-4 pt-3 border-t text-xs text-gray-500 space-y-1">
-                <p><strong>Ranking formula (transparent):</strong> {result.formula}</p>
-                <p><strong>Weights used:</strong>{' '}
-                  {Object.entries(result.weights_used).map(([k, v]) => `${k.replace('_', ' ')} ${(v * 100).toFixed(0)}%`).join(' · ')}</p>
-                <p><strong>Models:</strong> {Object.entries(result.models_used).map(([k, v]) => `${k}: ${v}`).join(' · ')}</p>
-              </div>
-            </details>
-          </div>
-
-          {/* MAP + ALTERNATIVES */}
-          <div className="mt-4 grid lg:grid-cols-2 gap-4">
+          {/* WHY THIS MARKET / WHY NOT THE CLOSEST */}
+          <div className="mt-5 grid lg:grid-cols-2 gap-5">
             <div className="card">
-              <h3 className="font-semibold mb-3">Regional view</h3>
+              <details open>
+                <summary className="font-semibold cursor-pointer text-charcoal-900">Why this market?</summary>
+                <p className="mt-2 text-sm text-charcoal-600 leading-relaxed">{result.explanation}</p>
+                <ul className="mt-3 space-y-1.5">
+                  {result.recommended_market.reasons.map((r, i) => (
+                    <li key={i} className="flex gap-2 text-sm text-charcoal-600"><span className="text-leaf-600 font-bold">✓</span>{r}</li>
+                  ))}
+                </ul>
+                <div className="mt-4 pt-3 border-t border-charcoal-900/10 text-xs text-charcoal-400 space-y-1">
+                  <p><strong>Ranking formula (transparent):</strong> {result.formula}</p>
+                  <p><strong>Weights used:</strong>{' '}
+                    {Object.entries(result.weights_used).map(([k, v]) => `${k.replace('_', ' ')} ${(v * 100).toFixed(0)}%`).join(' · ')}</p>
+                  <p><strong>Models:</strong> {Object.entries(result.models_used).map(([k, v]) => `${k}: ${v}`).join(' · ')}</p>
+                </div>
+              </details>
+            </div>
+
+            <div className="card">
+              <h3 className="font-semibold text-charcoal-900">Why not the closest market?</h3>
+              {!closest ? (
+                <p className="text-sm text-charcoal-500 mt-2">Run an analysis to see the trade-off.</p>
+              ) : closest.city === rec!.city ? (
+                <p className="text-sm text-charcoal-600 mt-2 leading-relaxed">
+                  The nearest market (<strong>{closest.city}, {Math.round(closest.distance_km)} km</strong>) is also the best option here —
+                  minimal logistics keeps more of the price, and its expected net of{' '}
+                  <strong>{inr(closest.net_realization_per_kg)}/kg</strong> beats every other market.
+                </p>
+              ) : (
+                <div className="mt-3 space-y-3">
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
+                    <div className="rounded-lg bg-earth-100 p-3">
+                      <p className="label-micro">Closest · {closest.city}</p>
+                      <p className="text-xl font-bold num text-charcoal-900 mt-1">{inr(closest.net_realization_per_kg)}</p>
+                      <p className="text-xs text-charcoal-400">per kg net · {Math.round(closest.distance_km)} km</p>
+                    </div>
+                    <span className="text-xl font-black text-gold-500">vs</span>
+                    <div className="rounded-lg bg-leaf-50 p-3">
+                      <p className="label-micro !text-leaf-700">#1 · {rec!.city}</p>
+                      <p className="text-xl font-bold num text-leaf-700 mt-1">{inr(rec!.net_realization_per_kg)}</p>
+                      <p className="text-xs text-charcoal-400">per kg net · {Math.round(rec!.distance_km)} km</p>
+                    </div>
+                  </div>
+                  {closestDelta && (
+                    <>
+                      <p className="text-sm text-charcoal-600 leading-relaxed">
+                        Hauling <strong>{closestDelta.extraKm} km further</strong> costs only{' '}
+                        {inr(rec!.logistics_cost_per_kg - closest.logistics_cost_per_kg)}/kg extra in logistics, while the higher
+                        expected price adds {inr(rec!.expected_price_per_kg - closest.expected_price_per_kg)}/kg — a net gain of{' '}
+                        <strong className="text-leaf-700">{inr(closestDelta.netGap)}/kg</strong>, or about{' '}
+                        <strong className="text-leaf-700">{inr(closestDelta.totalGap)}</strong> on this load.
+                      </p>
+                      <p className="text-xs text-charcoal-400 leading-relaxed">
+                        KISANLINK does not simply pick the highest price or the nearest market — it ranks by expected net
+                        realization: price after logistics and fees. Estimates use straight-line distances.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* MAP + MARKET RANKING */}
+          <div className="mt-5 grid lg:grid-cols-2 gap-5">
+            <div className="card">
+              <h3 className="font-semibold mb-3 text-charcoal-900">Regional view</h3>
               <MarketMap
                 origin={farm ? { latitude: farm.latitude, longitude: farm.longitude, label: farm.location_name?.split(',')[0] ?? 'Your farm' } : null}
+                activeCity={simCity}
+                onSelectCity={(city) => {
+                  setSimCity(city);
+                  const m = result.comparison.find((x) => x.city === city);
+                  if (m) setSimPrice(m.expected_price_per_kg);
+                }}
                 markets={result.comparison.slice(0, 6).map((m) => ({
                   name: m.market_name,
                   city: m.city,
@@ -302,29 +430,61 @@ function OpportunitiesContent() {
                   is_best: m.rank === 1,
                 }))}
               />
+              <p className="text-xs text-charcoal-400 mt-2">Click a market on the map or in the ranking to test it in the simulator below.</p>
             </div>
             <div className="card">
-              <h3 className="font-semibold mb-3">Alternative markets (ranked)</h3>
-              <div className="space-y-3 overflow-auto" style={{ maxHeight: 380 }}>
-                {result.alternatives.map((m) => (
-                  <button key={m.market_name} className="w-full text-left rounded-lg border p-3 hover:bg-gray-50"
-                    onClick={() => { setSimCity(m.city); setSimPrice(m.expected_price_per_kg); }}>
-                    <div className="flex justify-between text-sm">
-                      <span className="font-medium">#{m.rank} {m.city} <span className="text-gray-400 font-normal">{m.market_name}</span></span>
-                      <span className="font-bold">{inr(m.net_realization_per_kg)}/kg</span>
-                    </div>
-                    <p className="text-xs text-gray-400 mt-1">
-                      Expected ₹{m.expected_price_per_kg}/kg · logistics {inr(m.logistics_cost_per_kg)}/kg ({Math.round(m.distance_km)} km) · demand {m.demand_score.toFixed(0)} · confidence {(m.confidence * 100).toFixed(0)}% · risk {m.risk_label}
-                      {m.data_stale ? ' · stale data' : ''}
-                    </p>
-                    <div className="h-2 bg-gray-100 rounded mt-2 overflow-hidden">
-                      <div className="h-full bg-kisan-400 rounded" style={{ width: `${Math.max(4, (m.net_realization_per_kg / maxNetPerKg) * 100)}%` }} />
-                    </div>
-                  </button>
-                ))}
+              <h3 className="font-semibold mb-3 text-charcoal-900">Market ranking — by expected net realization</h3>
+              <div className="space-y-2 overflow-auto pr-1" style={{ maxHeight: 400 }}>
+                {result.comparison.map((m) => {
+                  const isBest = m.rank === 1;
+                  const isSelected = simCity === m.city;
+                  return (
+                    <button
+                      key={m.market_name}
+                      className={`w-full text-left rounded-lg border p-3 transition-colors ${
+                        isSelected ? 'border-charcoal-800 bg-rice-100' : isBest ? 'border-leaf-300 bg-leaf-50/60 hover:bg-leaf-50' : 'border-charcoal-900/10 bg-white hover:bg-rice-50'
+                      }`}
+                      onClick={() => { setSimCity(m.city); setSimPrice(m.expected_price_per_kg); }}
+                    >
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={`grid place-items-center w-7 h-7 rounded-md text-xs font-black shrink-0 ${
+                            isBest ? 'bg-leaf-600 text-white' : 'bg-rice-200 text-charcoal-700'
+                          }`}
+                        >
+                          {m.rank}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-charcoal-900 truncate">
+                            {m.city} <span className="text-charcoal-400 font-normal text-sm">{m.market_name}</span>
+                            {isBest && <span className="badge badge-green ml-2">best</span>}
+                          </p>
+                          <p className="text-xs text-charcoal-500 mt-0.5">
+                            Price {inr(m.expected_price_per_kg)}/kg · logistics {inr(m.logistics_cost_per_kg)}/kg ·{' '}
+                            {Math.round(m.distance_km)} km · demand {Number(m.demand_score).toFixed(0)} · confidence{' '}
+                            {(m.confidence * 100).toFixed(0)}% · risk {m.risk_label}
+                            {m.data_stale ? ' · stale data' : ''}
+                          </p>
+                          <div className="meter mt-2" aria-hidden="true">
+                            <div
+                              className={isBest ? 'bg-leaf-500' : 'bg-earth-400'}
+                              style={{ width: `${Math.max(4, (m.net_realization_per_kg / maxNetPerKg) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className={`text-lg font-bold num ${isBest ? 'text-leaf-700' : 'text-charcoal-900'}`}>
+                            {inr(m.net_realization_per_kg)}
+                          </p>
+                          <p className="text-[11px] text-charcoal-400">net / kg</p>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
               {result.excluded_markets.length > 0 && (
-                <div className="mt-3 text-xs text-gray-500 border-t pt-2">
+                <div className="mt-3 text-xs text-charcoal-400 border-t border-charcoal-900/10 pt-2">
                   <p className="font-medium">Excluded from comparison:</p>
                   {result.excluded_markets.map((e) => (
                     <p key={e.market_name}>{e.city}: {e.reason}</p>
@@ -335,9 +495,12 @@ function OpportunitiesContent() {
           </div>
 
           {/* WHAT-IF SIMULATOR */}
-          <div className="mt-6">
-            <h2 className="text-xl font-bold">What-If Simulator</h2>
-            <p className="text-gray-600 text-sm mt-1">Change any input — the estimate recalculates instantly. Compare against the current and recommended plans.</p>
+          <div className="mt-8">
+            <MicroLabel>What-if simulator</MicroLabel>
+            <h2 className="text-xl md:text-2xl font-bold tracking-tight text-charcoal-900 mt-0.5">
+              What happens if you change your selling strategy?
+            </h2>
+            <p className="text-charcoal-500 text-sm mt-1">Change any input — the estimate recalculates instantly. Compare against the current and recommended plans.</p>
             <div className="card mt-3 grid md:grid-cols-4 gap-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Quantity (kg)</label>
