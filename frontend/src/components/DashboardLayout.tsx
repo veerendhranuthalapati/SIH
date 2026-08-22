@@ -3,50 +3,51 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { api, clearToken, getUser, User } from '@/lib/api';
+import { LanguageSelector, useI18n, type Lang } from '@/lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type NavItem = { label: string; href: string };
 const NAV: Record<string, { group: string; items: NavItem[] }[]> = {
   farmer: [
-    { group: 'Decide', items: [
-      { label: 'Decision Cockpit', href: '/dashboard/farmer' },
-      { label: 'Market Intelligence', href: '/dashboard/farmer/market-opportunities' },
-      { label: 'AI Recommendation', href: '/dashboard/farmer/recommend' },
-      { label: 'Market Prices', href: '/dashboard/farmer/prices' },
+    { group: 'navDecide', items: [
+      { label: 'navCockpit', href: '/dashboard/farmer' },
+      { label: 'navMarketIntel', href: '/dashboard/farmer/market-opportunities' },
+      { label: 'navRecommendation', href: '/dashboard/farmer/recommend' },
+      { label: 'navPrices', href: '/dashboard/farmer/prices' },
     ]},
-    { group: 'Sell', items: [
-      { label: 'My Listings', href: '/dashboard/farmer/listings' },
-      { label: 'B2C Sales', href: '/dashboard/farmer/sales' },
-      { label: 'B2B Opportunities', href: '/dashboard/farmer/opportunities' },
+    { group: 'navSell', items: [
+      { label: 'myListings', href: '/dashboard/farmer/listings' },
+      { label: 'b2cSales', href: '/dashboard/farmer/sales' },
+      { label: 'b2bOpportunities', href: '/dashboard/farmer/opportunities' },
     ]},
-    { group: 'Assist', items: [
-      { label: 'Voice Assistant', href: '/dashboard/farmer/voice' },
+    { group: 'navAssist', items: [
+      { label: 'voiceAssistant', href: '/dashboard/farmer/voice' },
     ]},
   ],
   consumer: [
-    { group: 'Buy', items: [
-      { label: 'Browse Produce', href: '/dashboard/consumer' },
-      { label: 'Cart', href: '/dashboard/consumer/cart' },
-      { label: 'My Orders', href: '/dashboard/consumer/orders' },
+    { group: 'navSell', items: [
+      { label: 'browseProduce', href: '/dashboard/consumer' },
+      { label: 'cart', href: '/dashboard/consumer/cart' },
+      { label: 'myOrders', href: '/dashboard/consumer/orders' },
     ]},
   ],
   b2b_buyer: [
-    { group: 'Procure', items: [
-      { label: 'Command Center', href: '/dashboard/b2b_buyer' },
-      { label: 'Aggregation & Routing', href: '/dashboard/b2b_buyer/aggregate' },
+    { group: 'navDecide', items: [
+      { label: 'opsCenterB2B', href: '/dashboard/b2b_buyer' },
+      { label: 'aggregation', href: '/dashboard/b2b_buyer/aggregate' },
     ]},
   ],
   logistics: [
-    { group: 'Fulfil', items: [
-      { label: 'Fulfilment Optimization', href: '/dashboard/logistics' },
+    { group: 'navFulfil', items: [
+      { label: 'fulfilment', href: '/dashboard/logistics' },
     ]},
   ],
   admin: [
-    { group: 'Operate', items: [
-      { label: 'Operations Center', href: '/dashboard/admin' },
-      { label: 'Users', href: '/dashboard/admin/users' },
-      { label: 'AI Logs', href: '/dashboard/admin/recommendations' },
-      { label: 'ML Models', href: '/dashboard/admin/ml' },
+    { group: 'navOperate', items: [
+      { label: 'opsCenter', href: '/dashboard/admin' },
+      { label: 'users', href: '/dashboard/admin/users' },
+      { label: 'aiLogs', href: '/dashboard/admin/recommendations' },
+      { label: 'mlModels', href: '/dashboard/admin/ml' },
     ]},
   ],
 };
@@ -128,6 +129,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUserState] = useState<User | null>(null);
+  const { t } = useI18n();
 
   useEffect(() => {
     const u = getUser();
@@ -157,10 +159,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <span className="grid place-items-center w-8 h-8 rounded-full bg-forest-700 text-rice-100 text-xs font-bold uppercase">
               {user.full_name.slice(0, 2)}
             </span>
-            <span>
-              <span className="block text-sm font-semibold text-rice-100 leading-tight">{user.full_name}</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-rice-100 leading-tight truncate">{user.full_name}</span>
               <span className="block text-[11px] capitalize text-leaf-300/90">{user.role.replace('_', ' ')}</span>
             </span>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <LanguageSelector />
           </div>
         </div>
 
@@ -168,7 +173,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           {nav.map((section) => (
             <div key={section.group} className="mt-4 first:mt-1">
               <p className="px-3 mb-1 text-[10px] font-bold uppercase tracking-[0.18em] text-rice-200/40">
-                {section.group}
+                {t(section.group as never)}
               </p>
               {section.items.map((item) => {
                 const active = pathname === item.href;
@@ -183,7 +188,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         : 'text-rice-200/85 hover:bg-white/5 hover:text-white'
                     }`}
                   >
-                    {item.label}
+                    {t(item.label as never)}
                   </Link>
                 );
               })}

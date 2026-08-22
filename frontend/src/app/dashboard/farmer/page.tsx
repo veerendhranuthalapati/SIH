@@ -2,30 +2,24 @@
 
 import DashboardLayout from '@/components/DashboardLayout';
 import { api, getUser } from '@/lib/api';
+import { demandBand, useI18n } from '@/lib/i18n';
+import { EmptyState, ErrorState, InfoHint } from '@/components/ui';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ConfidenceRing,
-  EmptyState,
-  Metric,
-  MicroLabel,
-  SectionHeading,
-  TrendPill,
-} from '@/components/ui';
 
-const ANALYZING_STEPS = [
-  'Analyzing market prices',
-  'Analyzing demand',
-  'Calculating logistics',
-  'Comparing net realization',
-];
+const ANALYZING_KEYS = [
+  'analyzingPrices',
+  'analyzingDemand',
+  'calculatingLogistics',
+  'comparingOptions',
+] as const;
 
 function daysUntil(dateStr?: string) {
   if (!dateStr) return null;
   return Math.ceil((new Date(dateStr).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 }
 
-function greeting() {
+function greetingKey(): 'Good morning' | 'Good afternoon' | 'Good evening' {
   const h = new Date().getHours();
   if (h < 12) return 'Good morning';
   if (h < 17) return 'Good afternoon';
@@ -33,6 +27,7 @@ function greeting() {
 }
 
 export default function FarmerDashboard() {
+  const { t } = useI18n();
   const [listings, setListings] = useState<any[]>([]);
   const [farm, setFarm] = useState<any>(null);
   const [orders, setOrders] = useState<any[]>([]);
@@ -88,22 +83,41 @@ export default function FarmerDashboard() {
   const harvestDays = daysUntil(nextListing?.expected_harvest_date);
   const otherListings = listings.filter((l) => l.id !== nextListing?.id);
 
+  // Simple, honest reason chips derived from real recommendation values.
+  const simpleReasons: string[] = useMemo(() => {
+    if (!strategy?.recommended_market || !strategy?.alternatives?.length) return [];
+    const rec = strategy.recommended_market;
+    const nearest = [...strategy.alternatives].sort(
+      (a: any, b: any) => a.distance_km - b.distance_km
+    )[0];
+    const out: string[] = [];
+    if (nearest && rec.expected_price_per_kg > nearest.expected_price_per_kg) out.push('Better price');
+    else if (nearest && rec.distance_km <= nearest.distance_km) out.push('Closest market');
+    const d = demandBand(Number(rec.demand_score) || 0);
+    if (d === 'high' || d === 'medium') out.push('Strong demand');
+    if (nearest && rec.expected_price_per_kg > 0 && rec.logistics_cost_per_kg / rec.expected_price_per_kg < 0.1)
+      out.push('Transport cost is manageable');
+    if (strategy.expected_net_realization_per_kg >= rec.net_realization_per_kg)
+      out.push('Channel adds value over open market');
+    if (strategy.selling_window?.start) out.push('Good time to sell now');
+    return out.slice(0, 4);
+  }, [strategy]);
+
   return (
     <DashboardLayout>
-      <MicroLabel>Decision Cockpit</MicroLabel>
+      <p className="label-micro">Decision Cockpit</p>
       <h1 className="text-2xl md:text-[28px] font-bold tracking-tight text-charcoal-900 mt-1">
-        {greeting()}, {user?.full_name?.split(' ')[0] || 'Farmer'}
+        {t((new Date().getHours() < 12 ? 'goodMorning' : new Date().getHours() < 17 ? 'goodAfternoon' : 'goodEvening') as never)}, {user?.full_name?.split(' ')[0] || 'Farmer'}
       </h1>
-      <p className="text-charcoal-500 mt-1">Here&apos;s the one decision that matters most today.</p>
 
       {listings.length === 0 && (
         <div className="mt-6">
           <EmptyState
-            title="No active listings yet"
-            why="Add a produce listing to get a market recommendation."
+            title={t('noListingsTitle')}
+            why={t('noListingsWhy')}
             action={
               <Link href="/dashboard/farmer/listings" className="btn-primary text-sm">
-                Add a listing
+                {t('addListing')}
               </Link>
             }
           />
@@ -111,192 +125,195 @@ export default function FarmerDashboard() {
       )}
 
       {nextListing && (
-        <div className="mt-6 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-5 items-start">
-          <div className="card">
-            <SectionHeading eyebrow="Your next selling decision" title={nextListing.crop_name} />
-            <div className="grid grid-cols-2 gap-4">
-              <Metric label="Quantity" value={`${Number(nextListing.quantity_kg).toLocaleString()} kg`} />
-              <Metric label="Grade" value={`Grade ${nextListing.quality_grade}`} />
-              <Metric label="Location" value={farm?.location_name || '—'} />
-              <Metric
-                label="Harvest"
-                value={harvestDays !== null ? (harvestDays <= 0 ? 'Ready now' : `in ${harvestDays}d`) : '—'}
-              />
-            </div>
-          </div>
+        <>
+          {/* The one question that matters */}
+          <h2 className="display-hero text-3xl md:text-[42px] text-charcoal-900 mt-4 animate-rise">
+            {t('whatShouldIDo')}
+          </h2>
 
-          <div className="panel-hero bg-forest-900 p-6 md:p-7">
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(900px 300px at 100% 0%, rgba(95,175,114,0.28), transparent 60%), linear-gradient(160deg, #12372A 0%, #0d2a1f 100%)',
-              }}
-            />
-            <div className="relative">
-              {loading && (
-                <div aria-live="polite" aria-busy="true">
-                  <div className="flex items-center gap-2.5">
-                    <span className="inline-block w-2 h-2 rounded-full bg-gold-400 animate-pulse" />
-                    <p className="label-micro-onhero">Recommended action</p>
-                  </div>
-                  <ul className="mt-3 space-y-1.5">
-                    {ANALYZING_STEPS.map((s) => (
-                      <li key={s} className="flex items-center gap-2.5 text-sm text-rice-100/80">
-                        <span className="w-1 h-1 rounded-full bg-gold-300/80" />
-                        {s}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {error && !loading && (
+          <div className="mt-5 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-5 items-start">
+            {/* Your harvest */}
+            <div className="card">
+              <p className="label-micro">{nextListing.crop_name}</p>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-4 mt-3">
                 <div>
-                  <p className="label-micro-onhero">Recommended action</p>
-                  <p className="text-red-300 text-sm mt-2">{error}</p>
+                  <p className="text-xs text-charcoal-400">{t('quantityKg')}</p>
+                  <p className="text-xl font-semibold num">{Number(nextListing.quantity_kg).toLocaleString()} kg</p>
                 </div>
-              )}
-
-              {strategy && !loading && !error && (
-                <>
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <p className="label-micro-onhero">Recommended action</p>
-                      <p className="display-hero text-3xl md:text-4xl mt-1">
-                        Sell to {strategy.recommended_market.city}
-                      </p>
-                      <p className="text-rice-200/70 text-sm mt-1.5">
-                        {strategy.recommended_market.market_name}
-                        {strategy.recommended_market.district ? ` · ${strategy.recommended_market.district}` : ''}
-                        {' · via '}
-                        {strategy.recommended_channel}
-                        {strategy.recommended_buyer ? ` (${strategy.recommended_buyer})` : ''}
-                      </p>
-                    </div>
-                    <ConfidenceRing value={strategy.confidence} onHero />
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6">
-                    <Metric label="Expected price" value={`₹${strategy.expected_price}/kg`} onHero />
-                    <Metric
-                      label="Logistics"
-                      value={`₹${strategy.recommended_market.logistics_cost_per_kg}/kg`}
-                      sub={`${strategy.recommended_market.distance_km} km`}
-                      onHero
-                    />
-                    <Metric
-                      label="Fees"
-                      value={`₹${(
-                        (strategy.transaction_cost_total ?? 0) / Math.max(nextListing.quantity_kg, 1)
-                      ).toFixed(2)}/kg`}
-                      sub={`market & platform charges`}
-                      onHero
-                    />
-                    <Metric
-                      label="Expected net realization"
-                      value={`₹${strategy.expected_net_realization_per_kg}/kg`}
-                      sub={`₹${Number(strategy.expected_net_realization).toLocaleString('en-IN', { maximumFractionDigits: 0 })} total`}
-                      tone="accent"
-                      onHero
-                    />
-                  </div>
-                  {strategy.selling_window?.start && (
-                    <p className="text-rice-200/70 text-sm mt-3">
-                      Best selling window:{' '}
-                      <strong className="text-rice-100">
-                        {new Date(strategy.selling_window.start).toLocaleDateString()} – {new Date(strategy.selling_window.end).toLocaleDateString()}
-                      </strong>
-                    </p>
-                  )}
-
-                  <div className="flex flex-wrap items-center gap-2 mt-4">
-                    <TrendPill trend={strategy.price_trend} />
-                    <span className="badge badge-onhero">Demand {Number(strategy.demand_score).toFixed(0)}/100</span>
-                  </div>
-
-                  {strategy.reasons?.length > 0 && (
-                    <div className="mt-5 pt-5 border-t border-white/10">
-                      <p className="label-micro-onhero mb-2">Why?</p>
-                      <ul className="space-y-1.5">
-                        {strategy.reasons.slice(0, 3).map((r: string, i: number) => (
-                          <li key={i} className="text-sm text-rice-100/90 flex gap-2">
-                            <span className="text-leaf-300 mt-0.5">✓</span>
-                            <span>{r}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap gap-3 mt-6">
-                    <Link href={`/dashboard/farmer/recommend?id=${nextListing.id}`} className="btn-onhero">
-                      View recommendation
-                    </Link>
-                    <Link
-                      href="/dashboard/farmer/market-opportunities"
-                      className="inline-flex items-center justify-center gap-2 bg-white/5 border border-white/15 hover:bg-white/10 hover:border-white/30 text-rice-50 font-medium px-4 py-2.5 rounded-lg transition"
-                    >
-                      Compare markets
-                    </Link>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="mt-8 grid md:grid-cols-3 gap-4">
-        <div className="card">
-          <MicroLabel>Active listings</MicroLabel>
-          <p className="text-2xl font-bold num mt-1 text-charcoal-900">{listings.length}</p>
-          <p className="text-xs text-charcoal-400 mt-0.5">
-            {listings.reduce((s, l) => s + l.quantity_kg, 0).toLocaleString()} kg listed
-          </p>
-          <Link href="/dashboard/farmer/listings" className="btn-ghost text-sm mt-2 !px-0">
-            Manage listings →
-          </Link>
-        </div>
-        <div className="card">
-          <MicroLabel>Recent orders</MicroLabel>
-          <p className="text-2xl font-bold num mt-1 text-charcoal-900">{orders.length}</p>
-          <p className="text-xs text-charcoal-400 mt-0.5">across B2C and B2B channels</p>
-          <Link href="/dashboard/farmer/sales" className="btn-ghost text-sm mt-2 !px-0">
-            View sales →
-          </Link>
-        </div>
-        <div className="card">
-          <MicroLabel>B2B opportunities</MicroLabel>
-          <p className="text-2xl font-bold num mt-1 text-charcoal-900">{opportunities.length}</p>
-          <p className="text-xs text-charcoal-400 mt-0.5">open procurement requests near you</p>
-          <Link href="/dashboard/farmer/opportunities" className="btn-ghost text-sm mt-2 !px-0">
-            Browse →
-          </Link>
-        </div>
-      </div>
-
-      {otherListings.length > 0 && (
-        <div className="mt-8">
-          <SectionHeading eyebrow="Also on your farm" title="Other active listings" />
-          <div className="space-y-2">
-            {otherListings.map((l) => (
-              <Link
-                key={l.id}
-                href={`/dashboard/farmer/recommend?id=${l.id}`}
-                className="card flex justify-between items-center gap-3 hover:border-forest-300 transition-colors"
-              >
                 <div>
-                  <p className="font-semibold text-charcoal-900">{l.crop_name}</p>
-                  <p className="text-sm text-charcoal-500">
-                    {Number(l.quantity_kg).toLocaleString()} kg · Grade {l.quality_grade}
+                  <p className="text-xs text-charcoal-400">{t('grade')}</p>
+                  <p className="text-xl font-semibold">{nextListing.quality_grade}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-xs text-charcoal-400">{t('harvestDate')}</p>
+                  <p className="text-xl font-semibold">
+                    {harvestDays !== null
+                      ? harvestDays <= 0
+                        ? t('readyNow')
+                        : `${t('readyIn')} ${harvestDays} ${t('days')}`
+                      : '—'}
                   </p>
                 </div>
-                <span className="btn-ghost text-sm">Get recommendation →</span>
+              </div>
+              <Link href="/dashboard/farmer/listings" className="btn-ghost text-sm mt-3 !px-0">
+                {t('viewDetails')} →
+              </Link>
+            </div>
+
+            {/* Dominant recommendation */}
+            <div className="panel-hero bg-forest-900 p-6 md:p-7 relative overflow-hidden">
+              <div className="relative">
+                {loading && (
+                  <div aria-live="polite" aria-busy="true">
+                    <p className="label-micro-onhero">{t('bestOption')}</p>
+                    <ul className="mt-3 space-y-1.5">
+                      {ANALYZING_KEYS.map((k) => (
+                        <li key={k} className="flex items-center gap-2.5 text-sm text-rice-100/80">
+                          <span className="w-1 h-1 rounded-full bg-gold-300/80" />
+                          {t(k)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {!loading && error && <ErrorState message={error || t('backendDown')} />}
+
+                {strategy && !loading && !error && (
+                  <>
+                    <p className="label-micro-onhero">{t('bestOption')}</p>
+                    <p className="display-hero text-3xl md:text-4xl mt-1">
+                      {t('sellIn')} {strategy.recommended_market.city}
+                    </p>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-6">
+                      <div>
+                        <p className="label-micro-onhero">{t('expectedPrice')}</p>
+                        <p className="text-xl font-semibold num mt-1 text-white">₹{strategy.expected_price}/kg</p>
+                      </div>
+                      <div>
+                        <p className="label-micro-onhero">{t('transport')}</p>
+                        <p className="text-xl font-semibold num mt-1 text-white">
+                          ₹{strategy.recommended_market.logistics_cost_per_kg}/kg
+                        </p>
+                        <p className="text-xs text-rice-200/60 mt-0.5">
+                          {Math.round(strategy.recommended_market.distance_km)} km
+                        </p>
+                      </div>
+                      <div>
+                        <p className="label-micro-onhero flex items-center gap-1.5">
+                          {t('howSure')}
+                          <InfoHint dark text="Composite model score based on data depth and freshness — not a probability." />
+                        </p>
+                        <p className="text-xl font-semibold num mt-1 text-gold-300">
+                          {(strategy.confidence * 100).toFixed(0)}%
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 rounded-lg bg-gold-400/15 border border-gold-400/30 px-4 py-3 inline-block">
+                      <p className="label-micro !text-gold-300">{t('youMayGet')}</p>
+                      <p className="text-3xl md:text-4xl font-black num text-gold-300">
+                        ₹{strategy.expected_net_realization_per_kg}/kg
+                      </p>
+                      <p className="text-xs text-rice-200/70 mt-0.5">
+                        {t('estAfterCosts')} · ₹{Number(strategy.expected_net_realization).toLocaleString('en-IN', { maximumFractionDigits: 0 })} {t('total')}
+                      </p>
+                    </div>
+
+                    {simpleReasons.length > 0 && (
+                      <div className="mt-5 pt-5 border-t border-white/10">
+                        <p className="label-micro-onhero mb-2">{t('whyTitle')}</p>
+                        <ul className="flex flex-wrap gap-2">
+                          {simpleReasons.map((r) => (
+                            <li key={r} className="badge badge-onhero normal-case">✓ {r}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-3 mt-6">
+                      <Link href={`/dashboard/farmer/recommend?id=${nextListing.id}`} className="btn-onhero">
+                        {t('sellNow')}
+                      </Link>
+                      <Link
+                        href="/dashboard/farmer/market-opportunities"
+                        className="inline-flex items-center justify-center bg-white/5 border border-white/15 hover:bg-white/10 hover:border-white/30 text-rice-50 font-medium px-4 py-2.5 rounded-lg transition"
+                      >
+                        {t('compareMarkets')}
+                      </Link>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Simple comparison — best / next / then */}
+          {strategy?.comparison?.length > 0 && (
+            <div className="card mt-5">
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-semibold text-charcoal-900">{t('marketRanking')}</p>
+                <Link href="/dashboard/farmer/market-opportunities" className="btn-ghost text-sm !px-0">
+                  {t('seeAllMarkets')} →
+                </Link>
+              </div>
+              <div className="mt-3 space-y-2">
+                {strategy.comparison.slice(0, 3).map((m: any, i: number) => (
+                  <div key={m.market_name} className="flex items-center gap-3 rounded-lg border border-charcoal-900/10 px-3 py-2.5">
+                    <span
+                      className={`shrink-0 w-14 text-center text-[11px] font-black uppercase tracking-wide rounded-md py-1 ${
+                        i === 0 ? 'bg-leaf-600 text-white' : 'bg-rice-200 text-charcoal-600'
+                      }`}
+                    >
+                      {i === 0 ? t('bestOption').split(' ')[0] : i === 1 ? 'NEXT' : 'THEN'}
+                    </span>
+                    <span className="font-semibold text-charcoal-900 min-w-0 truncate">{m.city}</span>
+                    <span className="ml-auto shrink-0">
+                      <span className={`text-lg font-bold num ${i === 0 ? 'text-leaf-700' : 'text-charcoal-700'}`}>
+                        ₹{Number(m.net_realization_per_kg).toFixed(2)}
+                      </span>
+                      <span className="text-xs text-charcoal-400">/kg · {t('youMayGet').toLowerCase()}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Primary actions */}
+          <div className="mt-5 grid grid-cols-3 gap-3">
+            {[
+              { label: t('sellMyProduce'), href: '/dashboard/farmer/listings', icon: '🌾' },
+              { label: t('findBestMarket'), href: '/dashboard/farmer/market-opportunities', icon: '📍' },
+              { label: t('myOrders'), href: '/dashboard/farmer/sales', icon: '📦' },
+            ].map((a) => (
+              <Link key={a.href} href={a.href} className="card flex items-center gap-3 hover:border-forest-300 transition-colors !py-4">
+                <span className="text-xl" aria-hidden="true">{a.icon}</span>
+                <span className="font-semibold text-charcoal-800 text-sm sm:text-base leading-tight">{a.label}</span>
               </Link>
             ))}
           </div>
-        </div>
+
+          {/* Secondary context */}
+          <div className="mt-6 grid md:grid-cols-3 gap-4">
+            <div className="card">
+              <p className="label-micro">{t('recentOrders')}</p>
+              <p className="text-2xl font-bold num mt-1 text-charcoal-900">{orders.length}</p>
+              <Link href="/dashboard/farmer/sales" className="btn-ghost text-sm mt-2 !px-0">{t('myOrders')} →</Link>
+            </div>
+            <div className="card">
+              <p className="label-micro">{t('openRequests')}</p>
+              <p className="text-2xl font-bold num mt-1 text-charcoal-900">{opportunities.length}</p>
+              <Link href="/dashboard/farmer/opportunities" className="btn-ghost text-sm mt-2 !px-0">{t('b2bOpportunities')} →</Link>
+            </div>
+            <div className="card">
+              <p className="label-micro">{t('otherListings')}</p>
+              <p className="text-2xl font-bold num mt-1 text-charcoal-900">{otherListings.length}</p>
+              <Link href="/dashboard/farmer/listings" className="btn-ghost text-sm mt-2 !px-0">{t('myListings')} →</Link>
+            </div>
+          </div>
+        </>
       )}
     </DashboardLayout>
   );
