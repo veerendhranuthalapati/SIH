@@ -1,13 +1,14 @@
-import logging
+﻿import logging
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.auth import create_access_token, get_password_hash, verify_password
 from app.database import get_db
 from app.deps import get_current_user, require_roles
+from app.services.lbro import client_ip, service, user_context
 from app.models import Farm, ProduceListing, User, UserRole
 from app.schemas import FarmCreate, FarmOut, ListingCreate, ListingOut, Token, UserCreate, UserOut
 
@@ -36,10 +37,14 @@ def register(payload: UserCreate, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db), request: Request = None):
     user = db.query(User).filter(User.email == form_data.username).first()
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+    service.record_security_event(
+        "AUTH_LOGIN_SUCCESS", "info", f"User {user.email} logged in",
+        **user_context(user), source_ip=client_ip(request) if request else None, request_path=request.url.path if request else None,
+    )
     token = create_access_token({"sub": user.email, "role": user.role.value})
     return Token(access_token=token)
 

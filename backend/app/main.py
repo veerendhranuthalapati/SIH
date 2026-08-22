@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -50,8 +50,12 @@ app.include_router(v1_recommendations_router, prefix="/api")
 app.include_router(v1_logistics_router, prefix="/api")
 
 
+from app.services.lbro import service as lbro_service
+
+
 @app.on_event("startup")
 def startup():
+    lbro_service.configure()
     Base.metadata.create_all(bind=engine)
     ensure_schema_upgrades(engine)
     seed()
