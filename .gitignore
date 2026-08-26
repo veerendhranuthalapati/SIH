@@ -37,3 +37,7 @@ coverage/
 htmlcov/
 dist/
 build/
+
+# ML model artifacts
+*.joblib
+backend/ml/models/*.json

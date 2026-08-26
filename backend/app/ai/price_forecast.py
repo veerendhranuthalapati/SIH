@@ -1,13 +1,20 @@
 """AI module: Regional price forecasting.
 
-Baseline: moving average + linear trend + monthly seasonal adjustment.
-An ML model interface is provided so XGBoost/LightGBM can be swapped in later
-without changing callers.
+Combines:
+  1. Trained ML model (Random Forest on lag/rolling/calendar features)
+  2. Deterministic baseline fallback (moving average + trend + seasonal)
+
+If the ML model fails or is unavailable, the baseline is used transparently.
+The caller never needs to know which model produced the prediction.
 """
 
+import logging
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 # Monthly seasonal indices per crop (1.0 = average month). Demo calibration,
 # replace with fitted values once real AGMARKNET history is ingested.
@@ -99,28 +106,93 @@ class BaselineMovingAverageModel(PriceForecastModel):
         return self._n
 
 
-class GradientBoostedPriceModel(PriceForecastModel):
-    """Reserved for XGBoost/LightGBM. Requires feature pipeline + library install."""
-
-    name = "gbdt"
-
-    def __init__(self) -> None:
-        raise RuntimeError(
-            "GradientBoostedPriceModel requires xgboost or lightgbm and a fitted "
-            "feature pipeline; use BaselineMovingAverageModel for now."
-        )
-
-    def fit(self, historical_prices):  # pragma: no cover
-        raise NotImplementedError
-
-    def predict(self, target_date):  # pragma: no cover
-        raise NotImplementedError
-
-
 def get_forecast_model(model_name: str = "baseline", crop: str = "") -> PriceForecastModel:
-    if model_name == "gbdt":
-        return GradientBoostedPriceModel()
     return BaselineMovingAverageModel(crop=crop)
+
+
+def _build_ml_features(
+    historical_prices: list[tuple[datetime, float]],
+    historical_arrivals: list[float] | None,
+    crop: str,
+    market: str,
+    target_date: datetime,
+) -> list[float] | None:
+    """Build the 20-feature vector expected by the trained ML model.
+
+    Returns None if insufficient history.
+    """
+    if len(historical_prices) < 14:
+        return None
+
+    sorted_prices = sorted(historical_prices, key=lambda x: x[0])
+    prices = [p for _, p in sorted_prices]
+
+    # Lag features
+    lag_1 = prices[-1] if len(prices) >= 1 else 0
+    lag_3 = prices[-3] if len(prices) >= 3 else 0
+    lag_7 = prices[-7] if len(prices) >= 7 else 0
+    lag_14 = prices[-14] if len(prices) >= 14 else 0
+
+    # Rolling means
+    ma_7 = sum(prices[-7:]) / min(7, len(prices[-7:]))
+    ma_14 = sum(prices[-14:]) / min(14, len(prices[-14:]))
+    ma_30 = sum(prices[-30:]) / min(30, len(prices[-30:])) if len(prices) >= 30 else ma_14
+
+    # Volatility
+    recent_7 = prices[-7:]
+    if len(recent_7) >= 2:
+        variance = sum((p - ma_7) ** 2 for p in recent_7) / len(recent_7)
+        volatility_7 = math.sqrt(variance) / ma_7 * 100 if ma_7 > 0 else 0
+    else:
+        volatility_7 = 0
+
+    # Trend
+    if len(prices) >= 14:
+        recent_avg = sum(prices[-7:]) / 7
+        prior_avg = sum(prices[-14:-7]) / 7
+        trend_pct = (recent_avg - prior_avg) / prior_avg * 100 if prior_avg > 0 else 0
+    else:
+        trend_pct = 0
+
+    # Price range
+    price_min_7 = min(recent_7)
+    price_max_7 = max(recent_7)
+    price_range_7 = price_max_7 - price_min_7
+
+    # Arrivals
+    if historical_arrivals:
+        valid_arrivals = [a for a in historical_arrivals[-14:] if a is not None and a > 0]
+        valid_arrivals_7 = [a for a in historical_arrivals[-7:] if a is not None and a > 0]
+        avg_arrivals_7 = sum(valid_arrivals_7) / max(1, len(valid_arrivals_7)) if valid_arrivals_7 else 10
+        avg_arrivals_14 = sum(valid_arrivals) / max(1, len(valid_arrivals)) if valid_arrivals else 10
+    else:
+        avg_arrivals_7 = 10.0
+        avg_arrivals_14 = 10.0
+
+    # Calendar
+    day_of_week = target_date.weekday()
+    day_of_month = target_date.day
+    month = target_date.month
+    week_of_year = target_date.isocalendar()[1]
+
+    # Encoded
+    crop_map = {"tomato": 0, "onion": 1, "potato": 2}
+    crop_encoded = crop_map.get(crop.lower(), 0)
+    market_map = {
+        "bengaluru": 0, "mysuru": 1, "hubballi": 2,
+        "chitradurga": 3, "davanagere": 4, "hyderabad": 5,
+    }
+    market_encoded = market_map.get(market.lower(), 0)
+
+    return [
+        lag_1, lag_3, lag_7, lag_14,
+        ma_7, ma_14, ma_30,
+        volatility_7, trend_pct,
+        price_min_7, price_max_7, price_range_7,
+        avg_arrivals_7, avg_arrivals_14,
+        day_of_week, day_of_month, month, week_of_year,
+        crop_encoded, market_encoded,
+    ]
 
 
 def forecast_price(
@@ -129,36 +201,79 @@ def forecast_price(
     market: str,
     quality: str,
     target_date: datetime,
+    historical_arrivals: list[float] | None = None,
 ) -> PriceForecast:
-    """Baseline + moving average + linear trend + seasonal adjustment."""
-    model = BaselineMovingAverageModel(crop=crop)
-    model.fit(historical_prices)
+    """Forecast price using ML model with deterministic baseline fallback.
 
-    if model.data_points == 0:
+    If the trained ML model is available and features can be constructed,
+    the ML prediction is used. On any failure, the baseline MA+trend+seasonal
+    model is used transparently.
+    """
+    # --- Baseline (always computed as fallback) ---
+    baseline = BaselineMovingAverageModel(crop=crop)
+    baseline.fit(historical_prices)
+
+    if baseline.data_points == 0:
         return PriceForecast(
             expected_price_per_kg=25.0,
             confidence=0.2,
             trend="stable",
             explanation=f"No price history for {crop} ({quality}) at {market}; using default estimate.",
+            model_name="default_fallback",
         )
 
-    projected_raw = model.predict(target_date)
+    baseline_projected = baseline.predict(target_date)
     sf = seasonal_factor(crop, target_date)
-    projected = projected_raw * sf
-    trend = model.trend_label
-    confidence = min(0.92, 0.35 + model.data_points * 0.04)
+    baseline_value = baseline_projected * sf
+    trend = baseline.trend_label
+    confidence = min(0.92, 0.35 + baseline.data_points * 0.04)
 
-    explanation = (
-        f"{crop} ({quality}) at {market}: 7-day avg ₹{model._ma:.2f}/kg, "
-        f"trend {trend} ({model.trend_pct:+.1f}%/30d), seasonal factor ×{sf:.2f} "
-        f"for {target_date.strftime('%b')}. Projected price for {target_date.date()}: ₹{projected:.2f}/kg."
-    )
+    # --- ML prediction attempt ---
+    ml_price = None
+    ml_model_name = None
+    try:
+        from ml.model_loader import predict_with_ml, load_price_model
+
+        model_data = load_price_model()
+        if model_data is not None:
+            features = _build_ml_features(
+                historical_prices, historical_arrivals, crop, market, target_date,
+            )
+            if features is not None:
+                import numpy as np
+                X = np.array([features])
+                pred = model_data["model"].predict(X)
+                ml_price = float(pred[0])
+                ml_model_name = model_data.get("model_name", "ml_rf_v1")
+    except Exception as exc:
+        logger.debug("ML model unavailable, using baseline: %s", exc)
+
+    # --- Combine or fallback ---
+    if ml_price is not None and ml_price > 0:
+        # ML prediction available — use it
+        final_price = round(max(ml_price, 1), 2)
+        confidence = min(0.95, confidence + 0.1)
+        explanation = (
+            f"{crop} ({quality}) at {market}: predicted ₹{final_price}/kg by ML model "
+            f"({ml_model_name}). Trend: {trend} ({baseline.trend_pct:+.1f}%/30d), "
+            f"seasonal factor ×{sf:.2f} for {target_date.strftime('%b')}."
+        )
+        used_model = f"ml_{ml_model_name}"
+    else:
+        # Baseline fallback
+        final_price = round(max(baseline_value, 1), 2)
+        explanation = (
+            f"{crop} ({quality}) at {market}: 7-day avg ₹{baseline._ma:.2f}/kg, "
+            f"trend {trend} ({baseline.trend_pct:+.1f}%/30d), seasonal factor ×{sf:.2f} "
+            f"for {target_date.strftime('%b')}. Projected price for {target_date.date()}: ₹{final_price}/kg."
+        )
+        used_model = "baseline_ma_trend_seasonal"
 
     return PriceForecast(
-        expected_price_per_kg=round(max(projected, 1), 2),
+        expected_price_per_kg=final_price,
         confidence=round(confidence, 2),
         trend=trend,
         explanation=explanation,
         seasonal_factor=round(sf, 3),
-        model_name="baseline_ma_trend_seasonal",
+        model_name=used_model,
     )

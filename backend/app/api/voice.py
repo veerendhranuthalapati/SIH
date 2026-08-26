@@ -47,7 +47,13 @@ async def voice_interact(
     templates = RESPONSES[lang]
 
     recommendation = None
-    response_text = templates.get(intent, templates["general"])
+
+    # Use Gemini's natural response if available, otherwise use templates
+    gemini_response = intent_data.get("gemini_response")
+    if gemini_response:
+        response_text = gemini_response
+    else:
+        response_text = templates.get(intent, templates["general"])
 
     if intent == "selling_recommendation" and current_user.role == UserRole.FARMER:
         farm = db.query(Farm).filter(Farm.owner_id == current_user.id).first()
@@ -80,13 +86,16 @@ async def voice_interact(
             price_forecast=rec.price_forecast,
             net_realization_comparison=rec.net_realization_comparison,
         )
-        response_text = templates["selling_recommendation"].format(
-            city=rec.recommended_market_city,
-            net=f"{rec.expected_net_per_kg:.2f}",
-        )
+        # Only use template if Gemini didn't produce a response
+        if not gemini_response:
+            response_text = templates["selling_recommendation"].format(
+                city=rec.recommended_market_city,
+                net=f"{rec.expected_net_per_kg:.2f}",
+            )
     elif intent == "regional_prices":
         crop = intent_data.get("crop") or "tomato"
-        response_text = templates["regional_prices"].format(crop=crop.title())
+        if not gemini_response:
+            response_text = templates["regional_prices"].format(crop=crop.title())
 
     return VoiceResponseOut(
         transcript=payload.text,

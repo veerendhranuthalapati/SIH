@@ -19,7 +19,8 @@ class Settings(BaseSettings):
 
     bhashini_api_key: str = ""
     bhashini_user_id: str = ""
-    voice_provider: str = "mock"  # mock | bhashini
+    gemini_api_key: str = ""
+    voice_provider: str = "mock"  # mock | bhashini | gemini
 
     cors_origins: str = (
         "http://localhost:3000,http://127.0.0.1:3000,"
