@@ -19,7 +19,7 @@ from app.ai.selling_window import SellingWindow, recommend_selling_window
 from app.config import settings
 from app.models import Market, MarketPrice, ProcurementRequest, User
 
-PRICE_MODEL = ("baseline_ma_trend_seasonal", "1.0")
+PRICE_MODEL = ("ml_or_baseline", "1.0")
 DEMAND_MODEL = ("baseline_arrivals_trend", "1.0")
 WINDOW_MODEL = ("baseline_price_demand_freshness", "1.0")
 MATCHING_MODEL = ("deterministic_rule_score", "1.0")
@@ -30,20 +30,21 @@ def _safe(fn, *, model_type, model_name, version, db, fallback):
     started = time.perf_counter()
     try:
         result = fn()
+        actual_name = getattr(result, "model_name", model_name)
         log_prediction(
-            db, model_type, model_name, version,
+            db, model_type, actual_name, version,
             confidence=getattr(result, "confidence", None),
             success=True,
             latency_ms=int((time.perf_counter() - started) * 1000),
         )
-        return result
+        return result, actual_name
     except Exception as exc:  # noqa: BLE001 - fallback is the contract
         log_prediction(
             db, model_type, model_name, version,
             success=False, error_text=f"{type(exc).__name__}: {exc}",
             latency_ms=int((time.perf_counter() - started) * 1000),
         )
-        return fallback()
+        return fallback(), model_name
 
 
 def _market_analyses(db: Session, crop_name: str, quality_grade: str, harvest_date: datetime) -> list[dict]:
@@ -68,7 +69,7 @@ def _market_analyses(db: Session, crop_name: str, quality_grade: str, harvest_da
                 explanation="Price model unavailable; using default estimate.",
             )
 
-        pf = _safe(
+        pf, pf_model = _safe(
             lambda: forecast_price(hist_prices, crop_name, market.city, quality_grade, harvest_date),
             model_type="price", model_name=PRICE_MODEL[0], version=PRICE_MODEL[1],
             db=db, fallback=_price_fb,
@@ -80,7 +81,7 @@ def _market_analyses(db: Session, crop_name: str, quality_grade: str, harvest_da
                 explanation="Demand model unavailable; assuming moderate demand.",
             )
 
-        df = _safe(
+        df, df_model = _safe(
             lambda: forecast_demand(hist_arrivals, [p for _, p in hist_prices], crop_name, market.city, harvest_date),
             model_type="demand", model_name=DEMAND_MODEL[0], version=DEMAND_MODEL[1],
             db=db, fallback=_demand_fb,
@@ -101,7 +102,7 @@ def _market_analyses(db: Session, crop_name: str, quality_grade: str, harvest_da
             "demand_trend": df.trend,
             "demand_explanation": df.explanation,
         })
-    return analyses
+    return analyses, pf_model, df_model
 
 
 def _window_for(
@@ -134,11 +135,12 @@ def _window_for(
             expected_price_per_kg=0.0, candidates=[],
         )
 
-    return _safe(
+    window_result, win_model = _safe(
         lambda: recommend_selling_window(harvest_date, price_by_day, crop_name, city),
         model_type="window", model_name=WINDOW_MODEL[0], version=WINDOW_MODEL[1],
         db=db, fallback=_window_fb,
     )
+    return window_result
 
 
 def _buyer_matches(db: Session, crop_name, quantity_kg, quality_grade, harvest_date, lat, lon):
@@ -215,7 +217,7 @@ def generate_selling_strategy(
     farmer_lon: float,
     farmer_id: int,
 ) -> dict:
-    analyses = _market_analyses(db, crop_name, quality_grade, harvest_date)
+    analyses, price_model_name, demand_model_name = _market_analyses(db, crop_name, quality_grade, harvest_date)
     net_results = calculate_net_realization(
         crop_name, quantity_kg, farmer_lat, farmer_lon, analyses, settings.platform_fee_percent,
     )
@@ -323,10 +325,10 @@ def generate_selling_strategy(
         "reasons": reasons,
         "factors": factors,
         "models_used": {
-            "price": f"{PRICE_MODEL[0]}@{PRICE_MODEL[1]}",
-            "demand": f"{DEMAND_MODEL[0]}@{DEMAND_MODEL[1]}",
-            "window": f"{WINDOW_MODEL[0]}@{WINDOW_MODEL[1]}",
-            "matching": f"{MATCHING_MODEL[0]}@{MATCHING_MODEL[1]}",
+            "price": price_model_name,
+            "demand": demand_model_name,
+            "window": WINDOW_MODEL[0],
+            "matching": MATCHING_MODEL[0],
         },
         "alternatives": [opportunity(a) for a in alternatives],
         "comparison": comparison,

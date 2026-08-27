@@ -26,7 +26,7 @@ def load_price_model() -> dict | None:
         logger.warning("joblib not installed — ML model unavailable")
         return None
 
-    model_path = Path(__file__).resolve().parent.parent / "models" / "price_forecast_v1.joblib"
+    model_path = Path(__file__).resolve().parent / "models" / "price_forecast_v1.joblib"
     if not model_path.exists():
         logger.warning("No trained model found at %s", model_path)
         return None
@@ -67,7 +67,7 @@ def get_model_info() -> dict:
     if model_data is None:
         return {"status": "not_loaded", "model_name": None}
 
-    metrics_path = Path(__file__).resolve().parent.parent / "models" / "price_forecast_v1_metrics.json"
+    metrics_path = Path(__file__).resolve().parent / "models" / "price_forecast_v1_metrics.json"
     metrics = {}
     if metrics_path.exists():
         with open(metrics_path) as f:

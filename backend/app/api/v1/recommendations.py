@@ -118,7 +118,7 @@ def generate_market_opportunities(
                 explanation="Price model unavailable; using default estimate.",
             )
 
-        pf = _safe(
+        pf, price_model_name = _safe(
             lambda: forecast_price(hist_prices, payload.crop_name, market.city, payload.quality_grade, harvest),
             model_type="price", model_name=PRICE_MODEL[0], version=PRICE_MODEL[1], db=db, fallback=_price_fb,
         )
@@ -129,7 +129,7 @@ def generate_market_opportunities(
                 explanation="Demand model unavailable; assuming moderate demand.",
             )
 
-        df = _safe(
+        df, demand_model_name = _safe(
             lambda: forecast_demand(hist_arrivals, [p for _, p in hist_prices], payload.crop_name, market.city, harvest),
             model_type="demand", model_name=DEMAND_MODEL[0], version=DEMAND_MODEL[1], db=db, fallback=_demand_fb,
         )
@@ -251,10 +251,10 @@ def generate_market_opportunities(
         "recommended_buyer": buyer,
         "selling_window": window_payload,
         "models_used": {
-            "price": f"{PRICE_MODEL[0]}@{PRICE_MODEL[1]}",
-            "demand": f"{DEMAND_MODEL[0]}@{DEMAND_MODEL[1]}",
-            "window": f"{WINDOW_MODEL[0]}@{WINDOW_MODEL[1]}",
-            "matching": f"{MATCHING_MODEL[0]}@{MATCHING_MODEL[1]}",
+            "price": price_model_name,
+            "demand": demand_model_name,
+            "window": WINDOW_MODEL[0],
+            "matching": MATCHING_MODEL[0],
         },
         "disclaimer": DISCLAIMER,
     }
