@@ -29,6 +29,12 @@ class User(Base):
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+    # Logistics provider attributes (only populated for LOGISTICS role).
+    vehicle_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    vehicle_capacity_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    service_region: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    rating: Mapped[float | None] = mapped_column(Float, nullable=True)
+
     farm: Mapped["Farm | None"] = relationship(back_populates="owner", uselist=False)
     orders_as_buyer: Mapped[list["Order"]] = relationship(
         back_populates="buyer", foreign_keys="Order.buyer_id"
@@ -58,8 +64,10 @@ class ProduceListing(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     farm_id: Mapped[int] = mapped_column(ForeignKey("farms.id"), index=True)
+    produce_id: Mapped[str] = mapped_column(String(100), index=True, default="")
     crop_name: Mapped[str] = mapped_column(String(100), index=True)
     quantity_kg: Mapped[float] = mapped_column(Float)
+    reserved_quantity_kg: Mapped[float] = mapped_column(Float, default=0.0)
     quality_grade: Mapped[str] = mapped_column(String(20), default="A")
     expected_harvest_date: Mapped[datetime] = mapped_column(DateTime)
     price_per_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -68,6 +76,15 @@ class ProduceListing(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     farm: Mapped[Farm] = relationship(back_populates="listings")
+
+    @property
+    def available_quantity_kg(self) -> float:
+        """Uncommitted stock still sellable: total declared minus reserved.
+
+        This is the single source of truth consumed by B2C orders, B2B
+        matching and aggregation so the same kg can never be double sold.
+        """
+        return (self.quantity_kg or 0.0) - (self.reserved_quantity_kg or 0.0)
 
 
 class Market(Base):
@@ -110,6 +127,7 @@ class ProcurementRequest(Base):
     buyer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     crop_name: Mapped[str] = mapped_column(String(100))
     quantity_kg: Mapped[float] = mapped_column(Float)
+    allocated_quantity_kg: Mapped[float] = mapped_column(Float, default=0.0)
     quality_grade: Mapped[str] = mapped_column(String(20), default="A")
     target_region: Mapped[str] = mapped_column(String(255))
     delivery_deadline: Mapped[datetime] = mapped_column(DateTime)
@@ -120,6 +138,10 @@ class ProcurementRequest(Base):
 
     buyer: Mapped[User] = relationship(foreign_keys=[buyer_id])
     aggregations: Mapped[list["SupplyAggregation"]] = relationship(back_populates="procurement")
+
+    @property
+    def remaining_quantity_kg(self) -> float:
+        return max(0.0, (self.quantity_kg or 0.0) - (self.allocated_quantity_kg or 0.0))
 
 
 class SupplyAggregation(Base):
@@ -147,6 +169,7 @@ class AggregationItem(Base):
     quantity_kg: Mapped[float] = mapped_column(Float)
     price_per_kg: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(20), default="pending")
+    accepted_quantity_kg: Mapped[float] = mapped_column(Float, default=0.0)
     responded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     aggregation: Mapped[SupplyAggregation] = relationship(back_populates="items")
@@ -194,6 +217,7 @@ class Order(Base):
     total_amount: Mapped[float] = mapped_column(Float)
     status: Mapped[OrderStatus] = mapped_column(Enum(OrderStatus), default=OrderStatus.PENDING)
     delivery_type: Mapped[str] = mapped_column(String(50), default="delivery")
+    logistics_provider_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     destination_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -208,6 +232,7 @@ class ShipmentStatus(str, enum.Enum):
     PICKED_UP = "picked_up"
     IN_TRANSIT = "in_transit"
     DELIVERED = "delivered"
+    CANCELLED = "cancelled"
 
 
 class Shipment(Base):

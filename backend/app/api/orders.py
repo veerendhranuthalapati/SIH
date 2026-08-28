@@ -7,11 +7,30 @@ from app.ai.buyer_matching import haversine_km
 from app.config import settings
 from app.database import get_db
 from app.deps import get_current_user, require_roles
-from app.models import ORDER_STATUS_FLOW, Farm, Order, OrderStatus, ProduceListing, Shipment, User, UserRole
+from app.models import (
+    ORDER_STATUS_FLOW,
+    Farm,
+    Order,
+    OrderStatus,
+    ProduceListing,
+    Shipment,
+    User,
+    UserRole,
+)
 from app.schemas import OrderCreate, OrderOut
+from app.services.inventory import release_listing, reserve_listing
 from app.services.notifications import notify
 
 router = APIRouter(prefix="/orders", tags=["orders"])
+
+# Order stages from which a buyer/seller may cancel (before any shipment is in transit).
+CANCELLABLE = {
+    OrderStatus.PENDING,
+    OrderStatus.CONFIRMED,
+    OrderStatus.PROCESSING,
+    OrderStatus.PICKUP,
+    OrderStatus.PICKUP_SCHEDULED,
+}
 
 
 def _order_out(o: Order) -> OrderOut:
@@ -25,6 +44,8 @@ def _order_out(o: Order) -> OrderOut:
         total_amount=o.total_amount,
         status=o.status.value,
         delivery_type=o.delivery_type,
+        procurement_id=o.procurement_id,
+        logistics_provider_id=o.logistics_provider_id,
         created_at=o.created_at,
     )
 
@@ -36,10 +57,17 @@ def create_order(
     current_user: User = Depends(require_roles(UserRole.CONSUMER, UserRole.B2B_BUYER)),
 ):
     listing = db.query(ProduceListing).filter(ProduceListing.id == payload.listing_id).first()
-    if not listing or not listing.is_available:
+    if not listing:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    if not listing.is_available:
         raise HTTPException(status_code=404, detail="Listing not available")
-    if payload.quantity_kg > listing.quantity_kg:
-        raise HTTPException(status_code=400, detail="Insufficient quantity")
+    if payload.quantity_kg <= 0:
+        raise HTTPException(status_code=400, detail="Quantity must be positive")
+    if payload.quantity_kg > listing.available_quantity_kg:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Only {listing.available_quantity_kg:g} kg available",
+        )
 
     farm = db.query(Farm).filter(Farm.id == listing.farm_id).first()
     price = listing.price_per_kg or 25.0
@@ -53,6 +81,9 @@ def create_order(
     total = round(subtotal + logistics + platform, 2)
 
     seller = db.query(User).filter(User.id == farm.owner_id).first() if farm else None
+
+    # Atomically move the requested kg from available -> reserved (row lock).
+    reserve_listing(db, listing, payload.quantity_kg)
 
     order = Order(
         buyer_id=current_user.id,
@@ -69,9 +100,7 @@ def create_order(
         destination_address=payload.destination_address,
     )
     db.add(order)
-    listing.quantity_kg -= payload.quantity_kg
-    if listing.quantity_kg <= 0:
-        listing.is_available = False
+    db.flush()
     if seller:
         notify(
             db,
@@ -184,3 +213,39 @@ def update_status(
         )
     db.commit()
     return {"id": order.id, "status": order.status.value}
+
+
+@router.post("/{order_id}/cancel", response_model=OrderOut)
+def cancel_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if not _can_view(order, current_user, db):
+        raise HTTPException(status_code=403, detail="Not authorized")
+
+    if order.status == OrderStatus.CANCELLED:
+        raise HTTPException(status_code=400, detail="Order already cancelled")
+    if order.status not in CANCELLABLE:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot cancel order in state '{order.status.value}'",
+        )
+
+    # Return any still-reserved inventory back to the available pool.
+    if order.listing_id:
+        listing = db.query(ProduceListing).filter(ProduceListing.id == order.listing_id).first()
+        if listing:
+            release_listing(db, listing, order.quantity_kg)
+
+    order.status = OrderStatus.CANCELLED
+    order.updated_at = datetime.utcnow()
+    for uid, path in ((order.buyer_id, "/dashboard/consumer/orders"), (order.seller_id, "/dashboard/farmer/sales")):
+        if uid:
+            notify(db, uid, "order_cancelled", f"Order #{order.id} was cancelled", link_path=path)
+    db.commit()
+    db.refresh(order)
+    return _order_out(order)

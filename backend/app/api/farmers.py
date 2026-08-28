@@ -18,10 +18,13 @@ router = APIRouter(prefix="/farmers", tags=["farmers"])
 
 
 def _listing_out(db: Session, l: ProduceListing) -> ListingOut:
+    from app.schemas import ListingOut as LO
+
     farm = db.query(Farm).filter(Farm.id == l.farm_id).first()
     owner = db.query(User).filter(User.id == farm.owner_id).first() if farm else None
-    return ListingOut(
+    return LO(
         **{c.name: getattr(l, c.name) for c in l.__table__.columns},
+        available_quantity_kg=l.available_quantity_kg,
         farmer_name=owner.full_name if owner else None,
         location_name=farm.location_name if farm else None,
     )
@@ -60,15 +63,23 @@ def create_listing(
 ):
     if not current_user.farm:
         raise HTTPException(status_code=400, detail="Create farm profile first")
-    listing = ProduceListing(farm_id=current_user.farm.id, **payload.model_dump())
+    from app.services.produce_catalog import normalize_produce
+
+    listing = ProduceListing(
+        farm_id=current_user.farm.id,
+        crop_name=payload.crop_name,
+        produce_id=normalize_produce(payload.crop_name),
+        quantity_kg=payload.quantity_kg,
+        quality_grade=payload.quality_grade,
+        expected_harvest_date=payload.expected_harvest_date,
+        price_per_kg=payload.price_per_kg,
+        description=payload.description,
+        reserved_quantity_kg=0.0,
+    )
     db.add(listing)
     db.commit()
     db.refresh(listing)
-    return ListingOut(
-        **{c.name: getattr(listing, c.name) for c in listing.__table__.columns},
-        farmer_name=current_user.full_name,
-        location_name=current_user.farm.location_name,
-    )
+    return _listing_out(db, listing)
 
 
 @router.get("/listings", response_model=list[ListingOut])
@@ -79,14 +90,7 @@ def my_listings(
     if not current_user.farm:
         return []
     listings = db.query(ProduceListing).filter(ProduceListing.farm_id == current_user.farm.id).all()
-    return [
-        ListingOut(
-            **{c.name: getattr(l, c.name) for c in l.__table__.columns},
-            farmer_name=current_user.full_name,
-            location_name=current_user.farm.location_name,
-        )
-        for l in listings
-    ]
+    return [_listing_out(db, l) for l in listings]
 
 
 @router.get("/listings/all", response_model=list[ListingOut])
@@ -100,7 +104,9 @@ def all_listings(
 ):
     query = db.query(ProduceListing).filter(ProduceListing.is_available == True)
     if crop:
-        query = query.filter(ProduceListing.crop_name.ilike(f"%{crop}%"))
+        from app.services.produce_catalog import normalize_produce
+
+        query = query.filter(ProduceListing.produce_id == normalize_produce(crop))
     if quality:
         query = query.filter(ProduceListing.quality_grade == quality)
     if max_price is not None:
@@ -119,15 +125,13 @@ def all_listings(
     farms = {f.id: f for f in db.query(Farm).all()}
     owners = {u.id: u for u in db.query(User).all()}
     for l in listings:
+        if l.available_quantity_kg <= 0:
+            continue
         farm = farms.get(l.farm_id)
         owner = owners.get(farm.owner_id) if farm else None
         if city and (not farm or city.lower() not in (farm.location_name or "").lower()):
             continue
-        result_map[l.id] = ListingOut(
-            **{c.name: getattr(l, c.name) for c in l.__table__.columns},
-            farmer_name=owner.full_name if owner else None,
-            location_name=farm.location_name if farm else None,
-        )
+        result_map[l.id] = _listing_out(db, l)
     return list(result_map.values())
 
 
@@ -140,6 +144,7 @@ def listing_detail(listing_id: int, db: Session = Depends(get_db)):
     owner = db.query(User).filter(User.id == farm.owner_id).first() if farm else None
     return ListingDetailOut(
         **{c.name: getattr(listing, c.name) for c in listing.__table__.columns},
+        available_quantity_kg=listing.available_quantity_kg,
         farmer_name=owner.full_name if owner else None,
         location_name=farm.location_name if farm else None,
         farmer_id=farm.owner_id if farm else None,
@@ -163,10 +168,19 @@ def update_listing(
     if not listing:
         raise HTTPException(status_code=404, detail="Listing not found")
     updates = payload.model_dump(exclude_unset=True)
+    if "quantity_kg" in updates:
+        new_qty = updates["quantity_kg"]
+        if new_qty is not None and new_qty < (listing.reserved_quantity_kg or 0.0):
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot reduce quantity below already-committed stock",
+            )
     for field, value in updates.items():
         setattr(listing, field, value)
     if (listing.quantity_kg or 0) <= 0:
         listing.is_available = False
+    elif listing.available_quantity_kg > 0:
+        listing.is_available = True
     db.commit()
     db.refresh(listing)
     return _listing_out(db, listing)

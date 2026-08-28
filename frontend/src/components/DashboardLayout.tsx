@@ -2,11 +2,20 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { api, clearToken, getUser, User } from '@/lib/api';
+import { api, clearToken, getUser, setUser, User } from '@/lib/api';
 import { LanguageSelector, useI18n, type Lang } from '@/lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type NavItem = { label: string; href: string };
+
+const ROLE_LABEL_KEYS: Record<string, string> = {
+  farmer: 'roleFarmer',
+  consumer: 'roleConsumer',
+  b2b_buyer: 'roleBusinessBuyer',
+  logistics: 'roleLogistics',
+  admin: 'ADMIN',
+};
+
 const NAV: Record<string, { group: string; items: NavItem[] }[]> = {
   farmer: [
     { group: 'navDecide', items: [
@@ -53,6 +62,7 @@ const NAV: Record<string, { group: string; items: NavItem[] }[]> = {
 };
 
 function NotificationBell() {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [items, setItems] = useState<any[]>([]);
@@ -82,14 +92,14 @@ function NotificationBell() {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
       >
-        <span>Notifications</span>
+        <span>{t('notifications')}</span>
         {unread > 0 && (
           <span className="bg-gold-400 text-charcoal-900 text-[11px] font-bold rounded-full px-1.5 min-w-5">{unread}</span>
         )}
       </button>
       {open && (
         <div className="mt-1 bg-forest-800 border border-white/10 rounded-lg max-h-80 overflow-auto text-sm shadow-lift">
-          {items.length === 0 && <p className="p-3 text-rice-200/60">No notifications yet.</p>}
+          {items.length === 0 && <p className="p-3 text-rice-200/60">{t('noNotifications')}</p>}
           {items.map((n) => (
             <div
               key={n.id}
@@ -99,14 +109,14 @@ function NotificationBell() {
                 <p className="font-semibold text-rice-50">{n.title}</p>
                 {!n.is_read && (
                   <button className="text-xs underline shrink-0 text-gold-300" onClick={() => markRead(n.id)}>
-                    mark read
+                    {t('markRead')}
                   </button>
                 )}
               </div>
               {n.body && <p className="text-rice-200/70 mt-0.5">{n.body}</p>}
               {n.link_path && (
                 <Link href={n.link_path} className="text-xs text-leaf-300 underline" onClick={() => setOpen(false)}>
-                  View
+                  {t('view')}
                 </Link>
               )}
             </div>
@@ -116,7 +126,7 @@ function NotificationBell() {
               className="w-full p-2.5 text-xs text-rice-200/70 hover:text-white"
               onClick={async () => { try { await api.markAllNotificationsRead(); } catch { /* ignore */ } load(); }}
             >
-              Mark all as read
+              {t('markAllRead')}
             </button>
           )}
         </div>
@@ -129,7 +139,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUserState] = useState<User | null>(null);
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
 
   useEffect(() => {
     const u = getUser();
@@ -140,7 +150,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     setUserState(u);
   }, [router]);
 
-  if (!user) return <div className="p-8 text-center text-charcoal-500">Loading…</div>;
+  useEffect(() => {
+    if (!user) return;
+    const u = getUser();
+    if (!u) return;
+    const refreshed: User = { ...u, preferred_language: lang };
+    setUser(refreshed);
+    api.setLanguage(lang).catch(() => {});
+  }, [lang, user]);
+
+  if (!user) return <div className="p-8 text-center text-charcoal-500">{t('loading')}</div>;
 
   const nav = NAV[user.role] || [];
 
@@ -152,7 +171,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <span className="grid place-items-center w-8 h-8 rounded-md bg-gold-400 text-forest-900 font-black">K</span>
             <span>
               <span className="block font-bold tracking-tight text-rice-50 leading-none">KISANLINK</span>
-              <span className="block text-[10px] uppercase tracking-[0.22em] text-leaf-300/80 mt-1">Decision Intelligence</span>
+              <span className="block text-[10px] uppercase tracking-[0.22em] text-leaf-300/80 mt-1">{t('decisionIntelligence')}</span>
             </span>
           </Link>
           <div className="mt-4 flex items-center gap-2.5">
@@ -161,7 +180,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </span>
             <span className="min-w-0">
               <span className="block text-sm font-semibold text-rice-100 leading-tight truncate">{user.full_name}</span>
-              <span className="block text-[11px] capitalize text-leaf-300/90">{user.role.replace('_', ' ')}</span>
+              <span className="block text-[11px] capitalize text-leaf-300/90">
+                {ROLE_LABEL_KEYS[user.role] === 'ADMIN' ? 'Admin' : t(ROLE_LABEL_KEYS[user.role] || user.role)}
+              </span>
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between gap-2">
@@ -203,7 +224,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             className="text-sm text-rice-200/70 hover:text-white transition-colors"
             onClick={() => { clearToken(); router.push('/login'); }}
           >
-            Sign out
+            {t('signOut')}
           </button>
         </div>
       </aside>

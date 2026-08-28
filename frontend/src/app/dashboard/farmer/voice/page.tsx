@@ -9,15 +9,14 @@ import { useEffect, useRef, useState } from 'react';
 
 type Phase = 'idle' | 'listening' | 'processing' | 'speaking' | 'error';
 
-const INTENT_LABELS: Record<string, string> = {
-  selling_recommendation: 'Market recommendation',
-  regional_prices: 'Regional prices',
-  order_status: 'Order status',
-  general: 'General',
-};
-
 export default function VoicePage() {
   const { t, lang } = useI18n();
+  const INTENT_LABELS: Record<string, string> = {
+    selling_recommendation: t('intentMarketRec'),
+    regional_prices: t('intentPrices'),
+    order_status: t('intentOrderStatus'),
+    general: t('intentGeneral'),
+  };
   const [phase, setPhase] = useState<Phase>('idle');
   const [partial, setPartial] = useState('');
   const [transcript, setTranscript] = useState('');
@@ -52,10 +51,10 @@ export default function VoicePage() {
         setPhase('error');
         setErrorMsg(
           code === 'not-allowed' || code === 'service-not-allowed'
-            ? 'Microphone permission denied. Allow mic access or type your question below.'
+            ? t('micDenied')
             : code === 'no-speech'
-              ? 'No speech detected. Tap the mic and try again.'
-              : `Speech recognition unavailable (${code}). Type your question below.`,
+              ? t('noSpeech')
+              : t('recUnavailable'),
         );
       },
       onEnd: () => {
@@ -71,7 +70,7 @@ export default function VoicePage() {
     if (!h) {
       setSttOk(false);
       setPhase('error');
-      setErrorMsg('Speech recognition is not supported in this browser. Type your question below.');
+      setErrorMsg(t('recNotSupported'));
     }
   }
 
@@ -79,7 +78,7 @@ export default function VoicePage() {
     const q = text.trim();
     if (!q) {
       setPhase('error');
-      setErrorMsg('Empty transcription — nothing to ask.');
+      setErrorMsg(t('emptyTranscription'));
       return;
     }
     stopSpeaking();
@@ -92,7 +91,7 @@ export default function VoicePage() {
       else setPhase('idle');
     } catch (e: any) {
       setPhase('error');
-      setErrorMsg(e?.message || 'Could not reach KISANLINK. Is the backend running?');
+      setErrorMsg(e?.message || t('backendDown3'));
     }
   }
 
@@ -109,7 +108,7 @@ export default function VoicePage() {
         <button
           onClick={phase === 'listening' ? () => handleRef.current?.stop() : startListening}
           disabled={phase === 'processing'}
-          aria-label={phase === 'listening' ? 'Stop recording' : 'Start speaking'}
+          aria-label={phase === 'listening' ? t('stopRecording') : t('startSpeaking')}
           className={`mt-5 grid place-items-center w-28 h-28 md:w-32 md:h-32 rounded-full transition-transform focus-visible:ring-4 focus-visible:ring-gold-400 ${
             phase === 'listening'
               ? 'bg-red-500 scale-105 animate-pulse shadow-[0_0_60px_rgba(239,68,68,0.45)]'
@@ -120,10 +119,10 @@ export default function VoicePage() {
         </button>
 
         <p className="mt-4 text-lg font-semibold text-rice-50 min-h-7" aria-live="polite">
-          {phase === 'idle' && (response?.question ? 'Tap to ask another question' : 'Tap to speak')}
+          {phase === 'idle' && (response?.question ? t('tapAnotherQ') : t('tapToSpeak'))}
           {phase === 'listening' && `${t('listening')} ${elapsed}s${partial ? ` · “${partial}”` : ''}`}
           {phase === 'processing' && t('thinking')}
-          {phase === 'speaking' && '🔊 Kisanlink is speaking…'}
+          {phase === 'speaking' && t('speaking')}
           {phase === 'error' && errorMsg}
         </p>
 
@@ -132,7 +131,7 @@ export default function VoicePage() {
             className="btn-onhero mt-3"
             onClick={() => { stopSpeaking(); setPhase('idle'); }}
           >
-            Stop
+            {t('stop')}
           </button>
         )}
       </div>
@@ -140,22 +139,22 @@ export default function VoicePage() {
       {/* YOU SAID — editable before asking */}
       {transcript && (
         <div className="card mt-5">
-          <p className="label-micro">You said</p>
+          <p className="label-micro">{t('youSaid')}</p>
           {!response ? (
             <>
               <textarea
                 className="input mt-2 h-16"
                 value={editedTranscript}
                 onChange={(e) => setEditedTranscript(e.target.value)}
-                aria-label="Edit transcription"
+                aria-label={t('editTranscription')}
               />
               <div className="flex gap-2 mt-3">
-                <button className="btn-primary text-sm" onClick={() => ask(editedTranscript)}>Ask</button>
+                <button className="btn-primary text-sm" onClick={() => ask(editedTranscript)}>{t('ask')}</button>
                 <button
                   className="btn-secondary text-sm"
                   onClick={() => { setTranscript(''); setEditedTranscript(''); setPhase('idle'); startListening(); }}
                 >
-                  Retry
+                  {t('retry')}
                 </button>
               </div>
             </>
@@ -170,15 +169,15 @@ export default function VoicePage() {
         className="card mt-5 flex gap-2 items-end"
         onSubmit={(e) => { e.preventDefault(); const el = (e.currentTarget.elements.namedItem('q') as HTMLInputElement); ask(el.value); el.value = ''; }}
       >
-        <input name="q" className="input" placeholder={sttOk ? 'Or type your question…' : 'Type your question…'} aria-label="Type your question" />
-        <button type="submit" className="btn-primary shrink-0">Ask</button>
+        <input name="q" className="input" placeholder={sttOk ? t('typeQuestion') : t('typeQuestion2')} aria-label={t('typeQuestion2')} />
+        <button type="submit" className="btn-primary shrink-0">{t('ask')}</button>
       </form>
 
       {/* Structured response — real backend data */}
       {response && (
         <div className="card mt-5 animate-rise">
           <div className="flex items-center justify-between gap-3">
-            <p className="label-micro">Your question</p>
+            <p className="label-micro">{t('yourQuestion')}</p>
             {response.intent && <span className="badge badge-gold">{INTENT_LABELS[response.intent] ?? response.intent}</span>}
           </div>
           <p className="text-lg mt-1 text-charcoal-800">“{response.question}”</p>
@@ -188,15 +187,15 @@ export default function VoicePage() {
           {rec && (
             <div className="mt-5 pt-4 border-t border-charcoal-900/10 grid sm:grid-cols-3 gap-4">
               <div>
-                <p className="label-micro">Recommended market</p>
+                <p className="label-micro">{t('voiceRecommendedMarket')}</p>
                 <p className="text-2xl font-black text-charcoal-900 mt-0.5">{rec.recommended_market_city}</p>
               </div>
               <div>
-                <p className="label-micro">Expected net</p>
+                <p className="label-micro">{t('voiceExpectedNet')}</p>
                 <p className="text-2xl font-black num text-leaf-700 mt-0.5">₹{rec.expected_net_per_kg}/kg</p>
               </div>
               <div>
-                <p className="label-micro">Channel</p>
+                <p className="label-micro">{t('voiceChannel')}</p>
                 <p className="text-lg font-semibold capitalize mt-1">{rec.recommended_channel}{rec.recommended_buyer ? ` · ${rec.recommended_buyer}` : ''}</p>
               </div>
               <div className="sm:col-span-3">
@@ -209,12 +208,12 @@ export default function VoicePage() {
           <div className="flex flex-wrap gap-2 mt-5">
             {response.response_text && ttsSupported() && (
               <button className="btn-secondary text-sm" onClick={() => { if (speak(response.response_text, lang)) setPhase('speaking'); }}>
-                🔊 Play response
+                {t('playResponse')}
               </button>
             )}
             {response.intent === 'selling_recommendation' && (
               <Link href="/dashboard/farmer/market-opportunities" className="btn-primary text-sm">
-                View full recommendation →
+                {t('viewFull')}
               </Link>
             )}
           </div>
@@ -223,7 +222,7 @@ export default function VoicePage() {
 
       {!ttsSupported() && (
         <p className="text-xs text-charcoal-400 mt-4">
-          Text-to-speech is not available in this browser — responses are shown as readable text.
+          {t('ttsUnavailable')}
         </p>
       )}
     </DashboardLayout>

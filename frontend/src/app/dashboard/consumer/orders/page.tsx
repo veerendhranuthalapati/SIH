@@ -2,6 +2,7 @@
 
 import DashboardLayout from '@/components/DashboardLayout';
 import { api } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 
 const STEPS = ['pending', 'confirmed', 'processing', 'pickup', 'in_transit', 'delivered'];
@@ -13,15 +14,30 @@ function statusIndex(status: string) {
 }
 
 export default function ConsumerOrdersPage() {
+  const { t } = useI18n();
   const [orders, setOrders] = useState<any[]>([]);
 
   useEffect(() => {
     api.myOrders().then(setOrders).catch(() => {});
   }, []);
 
+  const translateStatus = (status: string) => {
+    switch (status) {
+      case 'pending': return t('pending');
+      case 'confirmed': return t('confirmed');
+      case 'processing': return t('processing');
+      case 'pickup':
+      case 'pickup_scheduled': return t('pickup');
+      case 'in_transit': return t('inTransit');
+      case 'delivered': return t('delivered');
+      case 'cancelled': return t('cancelled');
+      default: return status.replace('_', ' ');
+    }
+  };
+
   return (
     <DashboardLayout>
-      <h1 className="text-2xl font-bold">My Orders</h1>
+      <h1 className="text-2xl font-bold">{t('myOrdersTitle')}</h1>
       <div className="mt-6 space-y-4">
         {orders.map((o) => {
           const idx = statusIndex(o.status);
@@ -30,10 +46,10 @@ export default function ConsumerOrdersPage() {
               <div className="flex justify-between">
                 <div>
                   <p className="font-semibold">{o.crop_name} — {o.quantity_kg} kg</p>
-                  <p className="text-sm text-gray-500">Order #{o.id} · {new Date(o.created_at).toLocaleString()}</p>
+                  <p className="text-sm text-gray-500">{t('orderPrefix2')} #{o.id} · {new Date(o.created_at).toLocaleString()}</p>
                 </div>
                 <span className={`badge ${o.status === 'cancelled' ? 'bg-red-100 text-red-800' : 'bg-kisan-100 text-kisan-800'} capitalize`}>
-                  {o.status.replace('_', ' ')}
+                  {translateStatus(o.status)}
                 </span>
               </div>
 
@@ -48,7 +64,7 @@ export default function ConsumerOrdersPage() {
                           }`}
                         />
                         <span className={`text-[10px] mt-1 capitalize ${i <= idx ? 'text-kisan-700 font-medium' : 'text-gray-400'}`}>
-                          {s.replace('_', ' ')}
+                          {translateStatus(s)}
                         </span>
                       </div>
                       {i < STEPS.length - 1 && (
@@ -60,15 +76,15 @@ export default function ConsumerOrdersPage() {
               )}
 
               <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
-                <div><span className="text-gray-500">Price</span><p>₹{o.price_per_kg}/kg</p></div>
-                <div><span className="text-gray-500">Logistics</span><p>₹{o.logistics_cost}</p></div>
-                <div><span className="text-gray-500">Platform fee</span><p>₹{o.platform_fee}</p></div>
-                <div><span className="text-gray-500">Total</span><p className="font-semibold">₹{o.total_amount}</p></div>
+                <div><span className="text-gray-500">{t('price')}</span><p>₹{o.price_per_kg}/kg</p></div>
+                <div><span className="text-gray-500">{t('logistics2')}</span><p>₹{o.logistics_cost}</p></div>
+                <div><span className="text-gray-500">{t('platformFee')}</span><p>₹{o.platform_fee}</p></div>
+                <div><span className="text-gray-500">{t('total2')}</span><p className="font-semibold">₹{o.total_amount}</p></div>
               </div>
             </div>
           );
         })}
-        {orders.length === 0 && <p className="text-gray-500">No orders yet.</p>}
+        {orders.length === 0 && <p className="text-gray-500">{t('noOrders')}</p>}
       </div>
     </DashboardLayout>
   );

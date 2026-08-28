@@ -23,6 +23,26 @@ export function setToken(token: string) {
   localStorage.setItem('token', token);
 }
 
+export async function register(data: {
+  email: string;
+  password: string;
+  full_name: string;
+  phone?: string;
+  role: string;
+  preferred_language?: string;
+}): Promise<User> {
+  const res = await fetch(`${API_URL}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(err.detail || 'Registration failed');
+  }
+  return res.json();
+}
+
 export function clearToken() {
   localStorage.removeItem('token');
   localStorage.removeItem('user');
@@ -73,6 +93,8 @@ export async function login(email: string, password: string): Promise<User> {
 
 export const api = {
   me: () => apiFetch<User>('/api/auth/me'),
+  setLanguage: (lang: string) =>
+    apiFetch<{ preferred_language: string }>('/api/auth/me/lang', { method: 'PATCH', body: JSON.stringify({ preferred_language: lang }) }),
   listings: (params?: Record<string, string | number>) => {
     const q = params ? '?' + new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString() : '';
     return apiFetch<any[]>(`/api/farmers/listings/all${q}`);
@@ -134,4 +156,17 @@ export const api = {
   myShipments: () => apiFetch<any[]>('/api/shipments/mine'),
   updateShipmentStatus: (id: number, status: string) =>
     apiFetch<any>(`/api/shipments/${id}/status?new_status=${status}`, { method: 'PATCH' }),
+  providers: (quantityKg?: number) => {
+    const q = quantityKg != null ? `?quantity_kg=${quantityKg}` : '';
+    return apiFetch<any[]>(`/api/procurement/providers${q}`);
+  },
+  selectProvider: (orderId: number, providerId: number) =>
+    apiFetch<any>(`/api/procurement/orders/${orderId}/provider`, {
+      method: 'POST',
+      body: JSON.stringify({ provider_id: providerId }),
+    }),
+  cancelOrder: (orderId: number) =>
+    apiFetch<any>(`/api/orders/${orderId}/cancel`, { method: 'POST' }),
+  cancelAggregation: (aggId: number) =>
+    apiFetch<any>(`/api/procurement/aggregations/${aggId}/cancel`, { method: 'POST' }),
 };

@@ -3,12 +3,14 @@
 import DashboardLayout from '@/components/DashboardLayout';
 import { api } from '@/lib/api';
 import { clearCart, getCart, removeFromCart, updateCartLine } from '@/lib/cart';
+import { useI18n } from '@/lib/i18n';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 export default function CartPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [lines, setLines] = useState<any[]>([]);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState('');
@@ -41,11 +43,11 @@ export default function CartPage() {
 
   return (
     <DashboardLayout>
-      <h1 className="text-2xl font-bold">Cart</h1>
+      <h1 className="text-2xl font-bold">{t('cartTitle')}</h1>
 
       {lines.length === 0 ? (
         <div className="mt-6 card text-gray-500">
-          Your cart is empty. <Link href="/dashboard/consumer" className="text-kisan-600 hover:underline">Browse produce →</Link>
+          {t('cartEmpty')} <Link href="/dashboard/consumer" className="text-kisan-600 hover:underline">{t('browseProduce2')} →</Link>
         </div>
       ) : (
         <>
@@ -72,7 +74,7 @@ export default function CartPage() {
                     className="text-red-500 text-sm hover:underline"
                     onClick={() => { removeFromCart(l.listingId); setLines(getCart()); }}
                   >
-                    Remove
+                    {t('remove')}
                   </button>
                 </div>
               </div>
@@ -81,13 +83,13 @@ export default function CartPage() {
 
           <div className="mt-6 card">
             <div className="flex justify-between text-lg font-semibold">
-              <span>Subtotal</span>
+              <span>{t('subtotal')}</span>
               <span>₹{subtotal.toFixed(2)}</span>
             </div>
-            <p className="text-sm text-gray-500 mt-1">Logistics and platform fee calculated at checkout per order.</p>
+            <p className="text-sm text-gray-500 mt-1">{t('logisticsFeesCheckout')}</p>
             {error && <p className="text-red-600 text-sm mt-2">{error}</p>}
             <button className="btn-primary mt-4 w-full" onClick={checkout} disabled={placing}>
-              {placing ? 'Placing orders...' : `Place ${lines.length} order${lines.length > 1 ? 's' : ''}`}
+              {placing ? t('placingOrders') : `${t('placeOrders')} (${lines.length})`}
             </button>
           </div>
         </>

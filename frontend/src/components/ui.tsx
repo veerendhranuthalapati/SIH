@@ -1,6 +1,7 @@
 'use client';
 
 import { ReactNode } from 'react';
+import { useI18n } from '@/lib/i18n';
 
 /* ------------------------------------------------------------------ */
 /* Typography                                                          */
@@ -110,6 +111,7 @@ export function ConfidenceRing({
   value: number;
   onHero?: boolean;
 }) {
+  const { t } = useI18n();
   const pct = Math.round(value * 100);
   const r = 26;
   const c = 2 * Math.PI * r;
@@ -118,7 +120,7 @@ export function ConfidenceRing({
     <div
       className="relative w-[76px] h-[76px] shrink-0"
       role="img"
-      aria-label={`Recommendation confidence ${pct} percent`}
+      aria-label={`${t('confAria')} ${pct} percent`}
       title="Recommendation confidence — composite of model sample depth and market-data freshness; reduced when data is stale or estimated."
     >
       <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90">
@@ -133,7 +135,7 @@ export function ConfidenceRing({
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className={`num text-sm font-bold leading-none ${onHero ? 'text-white' : 'text-charcoal-900'}`}>{pct}%</span>
         <span className={`text-[9px] uppercase tracking-wider mt-0.5 ${onHero ? 'text-rice-200/70' : 'text-charcoal-400'}`}>
-          confidence
+          {t('confidenceLabel')}
         </span>
       </div>
     </div>
@@ -158,10 +160,11 @@ export function TrendPill({ trend }: { trend: string }) {
 }
 
 export function RiskPill({ risk }: { risk: string }) {
+  const { t } = useI18n();
   const cls = risk === 'low' ? 'badge-good' : risk === 'medium' ? 'badge-warn' : risk === 'high' ? 'badge-bad' : '';
   return (
     <span className={`badge capitalize ${cls}`}>
-      risk · {risk}
+      {t('risk')} · {risk}
     </span>
   );
 }
@@ -184,11 +187,12 @@ export function StatusPill({ status, onHero = false }: { status: string; onHero?
 /* Honest definitions (mirroring backend semantics)                    */
 
 export function InfoHint({ text, dark = false }: { text: string; dark?: boolean }) {
+  const { t } = useI18n();
   return (
     <span className="relative inline-flex group align-baseline" tabIndex={0}>
       <button
         type="button"
-        aria-label="What does this mean?"
+        aria-label={t('whatDoesThisMean')}
         className={`w-4 h-4 rounded-full border text-[10px] leading-none grid place-items-center transition-colors focus:outline-none ${
           dark
             ? 'border-rice-200/40 text-rice-200/80 hover:text-white hover:border-white'
@@ -216,12 +220,13 @@ export const CONFIDENCE_HINT =
 /* States                                                              */
 
 export function AnalyzingPanel({ active, steps }: { active: boolean; steps: string[] }) {
+  const { t } = useI18n();
   if (!active) return null;
   return (
     <div className="panel-intel p-5 animate-rise" aria-live="polite" aria-busy="true">
       <div className="flex items-center gap-2.5">
         <span className="inline-block w-2 h-2 rounded-full bg-gold-400 animate-pulse" />
-        <p className="label-micro !text-gold-700">Analyzing</p>
+        <p className="label-micro !text-gold-700">{t('analyzing')}</p>
       </div>
       <ul className="mt-3 space-y-1.5">
         {steps.map((s) => (
@@ -254,13 +259,14 @@ export function EmptyState({
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { t } = useI18n();
   return (
     <div className="card border-red-200 bg-red-50/70" role="alert">
-      <p className="font-semibold text-red-700">Something went wrong</p>
+      <p className="font-semibold text-red-700">{t('somethingWentWrong')}</p>
       <p className="text-sm text-charcoal-600 mt-1">{message}</p>
       {onRetry && (
         <button className="btn-secondary mt-3 text-sm" onClick={onRetry}>
-          Retry
+          {t('retry')}
         </button>
       )}
     </div>
@@ -273,12 +279,14 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 export function NetWaterfall({
   rows,
   net,
-  netLabel = 'Expected net realization',
+  netLabel,
 }: {
   rows: { label: string; amount: number; kind: 'plus' | 'minus'; note?: string }[];
   net: number;
   netLabel?: string;
 }) {
+  const { t } = useI18n();
+  const label = netLabel ?? t('netRealizationTerm');
   const fmt = (n: number) =>
     `₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2, minimumFractionDigits: n % 1 ? 2 : 0 })}`;
   return (
@@ -296,7 +304,7 @@ export function NetWaterfall({
         </div>
       ))}
       <div className="flex items-baseline justify-between gap-3 pt-2.5 border-t border-charcoal-900/10">
-        <span className="label-micro">{netLabel}</span>
+        <span className="label-micro">{label}</span>
         <span className="num text-2xl font-bold text-forest-600">{fmt(net)}</span>
       </div>
     </div>
@@ -307,24 +315,25 @@ export function NetWaterfall({
 /* Order stage timeline                                                */
 
 const ORDER_STAGES = [
-  { key: 'pending', label: 'Order placed' },
-  { key: 'confirmed', label: 'Confirmed' },
-  { key: 'processing', label: 'Supply aggregated' },
-  { key: 'pickup', label: 'Pickup scheduled' },
-  { key: 'in_transit', label: 'In transit' },
-  { key: 'delivered', label: 'Delivered' },
+  { key: 'pending', labelKey: 'orderPlaced' },
+  { key: 'confirmed', labelKey: 'orderConfirmed2' },
+  { key: 'processing', labelKey: 'supplyAggregated' },
+  { key: 'pickup', labelKey: 'pickupScheduled' },
+  { key: 'in_transit', labelKey: 'inTransit' },
+  { key: 'delivered', labelKey: 'delivered' },
 ];
 
 export function OrderTimeline({ status }: { status: string }) {
+  const { t } = useI18n();
   if (String(status).toLowerCase() === 'cancelled') {
-    return <span className="badge badge-bad">Cancelled</span>;
+    return <span className="badge badge-bad">{t('cancelled')}</span>;
   }
   const idx = ORDER_STAGES.findIndex((s) => s.key === status);
   const activeIdx = idx >= 0 ? idx : 0;
   return (
     <ol
       className="flex items-stretch overflow-x-auto py-1"
-      aria-label={`Order status: ${ORDER_STAGES[activeIdx].label}`}
+      aria-label={`${t('intentOrderStatus')}: ${t(ORDER_STAGES[activeIdx].labelKey)}`}
     >
       {ORDER_STAGES.map((s, i) => {
         const done = i < activeIdx;
@@ -349,7 +358,7 @@ export function OrderTimeline({ status }: { status: string }) {
                   current ? 'text-forest-700 font-bold' : done ? 'text-charcoal-500' : 'text-charcoal-300'
                 }`}
               >
-                {s.label}
+                {t(s.labelKey)}
               </span>
             </div>
             {i < ORDER_STAGES.length - 1 && (

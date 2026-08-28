@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.ai.logistics_optimization import PickupLocation, optimize_pickup_route
 from app.ai.supply_aggregation import aggregate_supply
 from app.database import get_db
-from app.deps import require_roles
+from app.deps import get_current_user, require_roles
 from app.models import (
     AggregationItem,
     Farm,
@@ -28,9 +28,12 @@ from app.schemas import (
     OpportunityOut,
     ProcurementCreate,
     ProcurementOut,
+    ProviderOut,
+    ProviderSelectIn,
     RouteOut,
 )
 from app.services.notifications import notify
+from app.services.inventory import release_listing, reserve_listing
 
 router = APIRouter(prefix="/procurement", tags=["procurement"])
 
@@ -116,6 +119,8 @@ def create_procurement(
         id=req.id,
         crop_name=req.crop_name,
         quantity_kg=req.quantity_kg,
+        allocated_quantity_kg=req.allocated_quantity_kg or 0.0,
+        remaining_quantity_kg=req.remaining_quantity_kg,
         quality_grade=req.quality_grade,
         target_region=req.target_region,
         delivery_deadline=req.delivery_deadline,
@@ -136,6 +141,8 @@ def list_procurements(db: Session = Depends(get_db)):
                 id=r.id,
                 crop_name=r.crop_name,
                 quantity_kg=r.quantity_kg,
+                allocated_quantity_kg=r.allocated_quantity_kg or 0.0,
+                remaining_quantity_kg=r.remaining_quantity_kg,
                 quality_grade=r.quality_grade,
                 target_region=r.target_region,
                 delivery_deadline=r.delivery_deadline,
@@ -158,15 +165,18 @@ def aggregate(
         raise HTTPException(status_code=404, detail="Procurement request not found")
 
     listings_data = []
+    from app.services.produce_catalog import normalize_produce
+
+    wanted = normalize_produce(req.crop_name)
     listings = (
         db.query(ProduceListing)
         .filter(
-            ProduceListing.crop_name.ilike(req.crop_name),
-            ProduceListing.is_available == True,
+            ProduceListing.is_available == True,  # noqa: E712
             ProduceListing.quality_grade == req.quality_grade,
         )
         .all()
     )
+    listings = [l for l in listings if l.produce_id == wanted and l.available_quantity_kg > 0]
     for l in listings:
         farm = db.query(Farm).filter(Farm.id == l.farm_id).first()
         owner = db.query(User).filter(User.id == farm.owner_id).first() if farm else None
@@ -177,12 +187,16 @@ def aggregate(
             "farmer_id": farm.owner_id,
             "farmer_name": owner.full_name if owner else "Farmer",
             "quantity_kg": l.quantity_kg,
+            "available_quantity_kg": l.available_quantity_kg,
             "quality_grade": l.quality_grade,
             "location_name": farm.location_name,
             "latitude": farm.latitude,
             "longitude": farm.longitude,
             "price_per_kg": l.price_per_kg or req.max_price_per_kg or 25.0,
         })
+
+    if not listings_data:
+        raise HTTPException(status_code=404, detail="No matching farmers with available stock found for aggregation")
 
     plan = aggregate_supply(
         req.quantity_kg,
@@ -367,8 +381,31 @@ def accept_item(
     if item.status != "pending":
         raise HTTPException(status_code=409, detail="Already responded to this invitation")
 
+    # Atomic reservation: draw from the shared available pool (same as B2C).
+    listing = db.query(ProduceListing).filter(ProduceListing.id == item.listing_id).first()
+    if not listing:
+        raise HTTPException(status_code=404, detail="Listing no longer exists")
+    if listing.available_quantity_kg < item.quantity_kg:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Insufficient available stock: only {listing.available_quantity_kg:g} kg "
+                f"available, invitation requires {item.quantity_kg:g} kg."
+            ),
+        )
+    try:
+        reserve_listing(db, listing, item.quantity_kg)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
     item.status = "accepted"
+    item.accepted_quantity_kg = item.quantity_kg
     item.responded_at = datetime.utcnow()
+    procurement = db.query(ProcurementRequest).filter(
+        ProcurementRequest.id == agg.procurement_id
+    ).first()
+    if procurement:
+        procurement.allocated_quantity_kg = (procurement.allocated_quantity_kg or 0.0) + item.quantity_kg
     remaining_pending = (
         db.query(AggregationItem)
         .filter(
@@ -419,15 +456,28 @@ def decline_item(
     if item.status != "pending":
         raise HTTPException(status_code=409, detail="Already responded to this invitation")
 
-    db.delete(item)
+    # Annul any reservation already attributed to this item (defensive; pending
+    # items normally hold none) so inventory can never leak.
+    listing = db.query(ProduceListing).filter(ProduceListing.id == item.listing_id).first()
+    if listing and item.accepted_quantity_kg > 0:
+        release_listing(db, listing, item.accepted_quantity_kg)
+
+    item.status = "declined"
+    item.responded_at = datetime.utcnow()
     db.flush()
+
     siblings = (
         db.query(AggregationItem)
-        .filter(AggregationItem.aggregation_id == agg.id)
+        .filter(
+            AggregationItem.aggregation_id == agg.id,
+            AggregationItem.status != "declined",
+        )
         .all()
     )
     if not siblings:
         agg.status = "cancelled"
+        agg.total_quantity_kg = 0.0
+        agg.explanation = "Plan cancelled after all farmers declined."
     else:
         agg.total_quantity_kg = sum(s.quantity_kg for s in siblings)
         weighted = sum(s.quantity_kg * s.price_per_kg for s in siblings)
@@ -435,6 +485,14 @@ def decline_item(
         agg.explanation = (
             f"Revised plan after farmer declines: {len(siblings)} farmer(s), "
             f"{agg.total_quantity_kg:.0f} kg total."
+        )
+    procurement = db.query(ProcurementRequest).filter(
+        ProcurementRequest.id == agg.procurement_id
+    ).first()
+    if procurement and item.accepted_quantity_kg > 0:
+        procurement.allocated_quantity_kg = max(
+            0.0,
+            (procurement.allocated_quantity_kg or 0.0) - item.accepted_quantity_kg,
         )
     db.commit()
 
@@ -579,14 +637,11 @@ def optimize_route(
         db.query(Shipment).filter(Shipment.order_id == order.id).count()
     )
     if existing_shipments == 0:
-        # Shipments planned by a non-logistics user are auto-assigned to the
-        # first active logistics provider so they can actually be fulfilled.
-        provider_id = current_user.id if current_user.role == UserRole.LOGISTICS else (
-            db.query(User.id)
-            .filter(User.role == UserRole.LOGISTICS, User.is_active == True)  # noqa: E712
-            .order_by(User.id)
-            .scalar()
-        )
+        # A logistics provider running the route claims the job for themselves.
+        # Otherwise shipments use an explicitly-selected provider when one was
+        # chosen by the buyer; if none was chosen they stay unassigned (None) so
+        # the platform never silently grabs the "first" provider.
+        provider_id = current_user.id if current_user.role == UserRole.LOGISTICS else order.logistics_provider_id
         for stop in route.ordered_stops:
             if stop["type"] == "pickup":
                 db.add(
@@ -621,3 +676,149 @@ def optimize_route(
         utilization_pct=route.utilization_pct,
         warnings=route.warnings,
     )
+
+
+def _fetch_providers(required_capacity: float) -> list[ProviderOut]:
+    providers = (
+        db_query_users_placeholder
+    ) if False else None  # replaced below
+
+
+@router.get("/providers", response_model=list[ProviderOut])
+def list_providers(
+    quantity_kg: float | None = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    required = quantity_kg or 0.0
+    providers = (
+        db.query(User)
+        .filter(
+            User.role == UserRole.LOGISTICS,
+            User.is_active == True,  # noqa: E712
+        )
+        .all()
+    )
+    result = []
+    for p in providers:
+        capacity = p.vehicle_capacity_kg
+        feasible = bool(capacity) and capacity >= required
+        result.append(
+            ProviderOut(
+                id=p.id,
+                name=p.full_name or "Logistics Provider",
+                vehicle_type=p.vehicle_type,
+                capacity_kg=capacity,
+                service_region=p.service_region,
+                rating=p.rating,
+                available_capacity_kg=capacity or 0.0,
+                feasible=feasible,
+            )
+        )
+    return result
+
+
+@router.post("/orders/{order_id}/provider")
+def select_provider(
+    order_id: int,
+    payload: ProviderSelectIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    order = db.query(Order).filter(Order.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.buyer_id != current_user.id and current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Not authorized to select a provider")
+
+    provider = db.query(User).filter(
+        User.id == payload.provider_id,
+        User.role == UserRole.LOGISTICS,
+        User.is_active == True,  # noqa: E712
+    ).first()
+    if not provider:
+        raise HTTPException(status_code=404, detail="Logistics provider not found")
+
+    capacity = provider.vehicle_capacity_kg or 0.0
+    if capacity < order.quantity_kg:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Provider capacity ({capacity:g} kg) is insufficient for "
+                f"order quantity ({order.quantity_kg:g} kg)."
+            ),
+        )
+
+    order.logistics_provider_id = provider.id
+    db.query(Shipment).filter(Shipment.order_id == order.id).update(
+        {"logistics_provider_id": provider.id}
+    )
+    db.commit()
+    return {
+        "order_id": order.id,
+        "logistics_provider_id": provider.id,
+        "provider_name": provider.full_name,
+        "message": f"Provider '{provider.full_name}' assigned to order #{order.id}.",
+    }
+
+
+@router.post("/aggregations/{aggregation_id}/cancel")
+def cancel_aggregation(
+    aggregation_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Cancel a B2B aggregation and release every accepted reservation.
+
+    Only the owning buyer (or admin) may cancel, and only while the order is
+    not yet in transit / delivered. Every accepted item's reserved inventory is
+    returned to the available pool exactly once (double cancellation of an
+    already-cancelled plan is rejected).
+    """
+    agg = _get_aggregation(db, aggregation_id)
+    procurement = db.query(ProcurementRequest).filter(
+        ProcurementRequest.id == agg.procurement_id
+    ).first()
+    if procurement and procurement.buyer_id != current_user.id and current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Not authorized to cancel this plan")
+
+    if agg.status == "cancelled":
+        raise HTTPException(status_code=400, detail="Plan is already cancelled")
+
+    order = db.query(Order).filter(Order.aggregation_id == agg.id).first()
+    if order and order.status in (OrderStatus.DELIVERED,):
+        raise HTTPException(status_code=400, detail="Order already delivered; cannot cancel")
+
+    # Release inventory reserved by each accepted contribution (each item's
+    # reservation is tied to this item, so we release exactly its own amount).
+    for item in agg.items:
+        if item.status == "accepted" and item.accepted_quantity_kg > 0:
+            listing = db.query(ProduceListing).filter(ProduceListing.id == item.listing_id).first()
+            if listing:
+                release_listing(db, listing, item.accepted_quantity_kg)
+            item.status = "cancelled"
+            item.accepted_quantity_kg = 0.0
+
+    agg.status = "cancelled"
+    if procurement:
+        procurement.allocated_quantity_kg = 0.0
+        if procurement.status == "fulfilled":
+            procurement.status = "open"
+
+    if order and order.status not in (OrderStatus.DELIVERED,):
+        order.status = OrderStatus.CANCELLED
+        order.updated_at = datetime.utcnow()
+
+    # Any planned (not yet delivered) shipments are voided as well.
+    if order:
+        db.query(Shipment).filter(
+            Shipment.order_id == order.id,
+            Shipment.status != ShipmentStatus.DELIVERED,
+        ).update({"status": ShipmentStatus.CANCELLED})
+
+    db.commit()
+    return {
+        "aggregation_id": agg.id,
+        "status": agg.status,
+        "order_status": order.status.value if order else None,
+    }

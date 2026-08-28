@@ -2,9 +2,11 @@
 
 import DashboardLayout from '@/components/DashboardLayout';
 import { api } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 
 export default function PricesPage() {
+  const { t } = useI18n();
   const [prices, setPrices] = useState<any[]>([]);
 
   useEffect(() => {
@@ -18,8 +20,8 @@ export default function PricesPage() {
 
   return (
     <DashboardLayout>
-      <h1 className="text-2xl font-bold">Regional Market Prices</h1>
-      <p className="text-gray-600 mt-1">Tomato prices across Karnataka and Telangana markets</p>
+      <h1 className="text-2xl font-bold">{t('regionalMarketPrices')}</h1>
+      <p className="text-gray-600 mt-1">{t('tomatoPricesDesc')}</p>
 
       <div className="mt-6 grid md:grid-cols-2 gap-4">
         {Object.entries(byCity).map(([city, cityPrices]) => {
@@ -30,7 +32,7 @@ export default function PricesPage() {
               <p className="text-gray-500 text-sm">{latest?.market_name}</p>
               <p className="text-3xl font-bold text-kisan-700 mt-2">₹{latest?.price_per_kg}/kg</p>
               <p className="text-sm text-gray-500 mt-1">
-                Arrivals: {latest?.arrivals_tons} tons · {new Date(latest?.recorded_date).toLocaleDateString()}
+                {t('arrivals')}: {latest?.arrivals_tons} tons · {new Date(latest?.recorded_date).toLocaleDateString()}
               </p>
             </div>
           );
@@ -38,7 +40,7 @@ export default function PricesPage() {
       </div>
 
       {prices.length === 0 && (
-        <div className="card mt-6 text-gray-500">Loading prices... Ensure backend is running.</div>
+        <div className="card mt-6 text-gray-500">{t('loadingPrices')}</div>
       )}
     </DashboardLayout>
   );

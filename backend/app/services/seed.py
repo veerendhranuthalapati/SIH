@@ -60,7 +60,7 @@ def seed():
         User(email="farmer_c@kisanlink.demo", hashed_password=get_password_hash("demo123"), full_name="Farmer C (Govind)", role=UserRole.FARMER, is_verified=True),
         User(email="consumer@kisanlink.demo", hashed_password=get_password_hash("demo123"), full_name="Priya Sharma", role=UserRole.CONSUMER, is_verified=True),
         User(email="buyer@kisanlink.demo", hashed_password=get_password_hash("demo123"), full_name="FreshFoods Processing Pvt Ltd", role=UserRole.B2B_BUYER, is_verified=True),
-        User(email="logistics@kisanlink.demo", hashed_password=get_password_hash("demo123"), full_name="SwiftAgro Logistics", role=UserRole.LOGISTICS, is_verified=True),
+        User(email="logistics@kisanlink.demo", hashed_password=get_password_hash("demo123"), full_name="SwiftAgro Logistics", role=UserRole.LOGISTICS, is_verified=True, vehicle_type="Truck (19-tonne)", vehicle_capacity_kg=19000, service_region="Karnataka", rating=4.7),
         User(email="admin@kisanlink.demo", hashed_password=get_password_hash("demo123"), full_name="Platform Admin", role=UserRole.ADMIN, is_verified=True),
     ]
     db.add_all(users)
@@ -79,10 +79,10 @@ def seed():
 
     harvest = datetime.utcnow() + timedelta(days=5)
     listings = [
-        ProduceListing(farm_id=farms[0].id, crop_name="Tomato", quantity_kg=1500, quality_grade="A", expected_harvest_date=harvest, price_per_kg=24.0, description="Grade-A organic tomatoes"),
-        ProduceListing(farm_id=farms[1].id, crop_name="Tomato", quantity_kg=1500, quality_grade="A", expected_harvest_date=harvest, price_per_kg=23.0),
-        ProduceListing(farm_id=farms[2].id, crop_name="Tomato", quantity_kg=2000, quality_grade="A", expected_harvest_date=harvest, price_per_kg=22.5),
-        ProduceListing(farm_id=farms[3].id, crop_name="Tomato", quantity_kg=1500, quality_grade="A", expected_harvest_date=harvest, price_per_kg=23.5),
+        ProduceListing(farm_id=farms[0].id, crop_name="Tomato", produce_id="Tomato", quantity_kg=1500, reserved_quantity_kg=0.0, quality_grade="A", expected_harvest_date=harvest, price_per_kg=24.0, description="Grade-A organic tomatoes"),
+        ProduceListing(farm_id=farms[1].id, crop_name="Tomato", produce_id="Tomato", quantity_kg=1500, reserved_quantity_kg=0.0, quality_grade="A", expected_harvest_date=harvest, price_per_kg=23.0),
+        ProduceListing(farm_id=farms[2].id, crop_name="Tomato", produce_id="Tomato", quantity_kg=2000, reserved_quantity_kg=0.0, quality_grade="A", expected_harvest_date=harvest, price_per_kg=22.5),
+        ProduceListing(farm_id=farms[3].id, crop_name="Tomato", produce_id="Tomato", quantity_kg=1500, reserved_quantity_kg=0.0, quality_grade="A", expected_harvest_date=harvest, price_per_kg=23.5),
     ]
     db.add_all(listings)
 

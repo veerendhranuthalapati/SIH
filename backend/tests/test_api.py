@@ -2,6 +2,41 @@ from datetime import datetime, timedelta
 
 from tests.conftest import login
 
+FARMER_EMAILS = (
+    "ravi@kisanlink.demo",
+    "farmer_a@kisanlink.demo",
+    "farmer_b@kisanlink.demo",
+    "farmer_c@kisanlink.demo",
+)
+
+
+def _seed_default_tomato(client, quantity_kg=1500):
+    """Publish a fresh Grade-A tomato listing for each demo farmer.
+
+    Inventory reservation now genuinely draws down available stock, and the
+    test client uses one shared session DB, so aggregation tests must create
+    their own availability instead of depending on seeded stock that earlier
+    tests may have reserved.
+    """
+    ids = {}
+    for email in FARMER_EMAILS:
+        tok = login(client, email)
+        res = client.post(
+            "/api/farmers/listings",
+            json={
+                "crop_name": "Tomato",
+                "quantity_kg": quantity_kg,
+                "quality_grade": "A",
+                "expected_harvest_date": (datetime.utcnow() + timedelta(days=6)).isoformat(),
+                "price_per_kg": 24.0,
+            },
+            headers={"Authorization": f"Bearer {tok}"},
+        )
+        assert res.status_code == 200, res.text
+        ids[email] = res.json()["id"]
+    return ids
+
+
 
 def test_market_prices_api_filters_and_fields(client):
     res = client.get("/api/markets/prices", params={"crop": "Tomato", "city": "Mysuru"})
@@ -190,6 +225,7 @@ def _tomato_procurement_id(client) -> int:
 def test_aggregation_accept_confirm_route_flow(client):
     buyer = login(client, "buyer@kisanlink.demo")
     logistics = login(client, "logistics@kisanlink.demo")
+    _seed_default_tomato(client)
     req_id = _tomato_procurement_id(client)
 
     agg = client.post(
@@ -305,6 +341,7 @@ def test_aggregation_accept_confirm_route_flow(client):
 
 def test_only_item_owner_can_accept(client):
     buyer = login(client, "buyer@kisanlink.demo")
+    _seed_default_tomato(client)
     deadline = (datetime.utcnow() + timedelta(days=7)).isoformat()
     created = client.post(
         "/api/procurement/requests",
@@ -346,11 +383,13 @@ def test_only_item_owner_can_accept(client):
     assert decline.status_code == 200
     assert decline.json()["total_quantity_kg"] < agg["total_quantity_kg"]
 
+    # Declining records the response instead of deleting the item, so a
+    # second response to the same item returns 409 (already responded).
     double = client.post(
         f"/api/procurement/aggregations/{agg_id}/items/{ravi_items[0]['id']}/decline",
         headers={"Authorization": f"Bearer {ravi}"},
     )
-    assert double.status_code == 404
+    assert double.status_code == 409
 
 
 def test_notifications_created_on_order_and_marked_read(client, consumer_token):
@@ -385,11 +424,13 @@ def test_notifications_created_on_order_and_marked_read(client, consumer_token):
     assert all(n["id"] != placed[0]["id"] for n in others_inbox.json()["items"])
 
 
-def test_route_as_buyer_auto_assigns_logistics_provider(client):
-    """Regression: buyer-run route optimization used to create shipments with
-    logistics_provider_id=None, which no logistics user could ever claim."""
+def test_route_by_buyer_does_not_silently_assign_provider(client):
+    """Regression: buyer-run route optimization used to silently grab the first
+    logistics provider. Now shipments stay unassigned (provider=None) until the
+    buyer explicitly selects a provider."""
     buyer = login(client, "buyer@kisanlink.demo")
     logistics = login(client, "logistics@kisanlink.demo")
+    _seed_default_tomato(client)
     deadline = (datetime.utcnow() + timedelta(days=7)).isoformat()
     created = client.post(
         "/api/procurement/requests",
@@ -444,10 +485,31 @@ def test_route_as_buyer_auto_assigns_logistics_provider(client):
     )
     assert route.status_code == 200, route.text
 
+    # No provider was explicitly selected, so the logistics user must NOT see
+    # any unassigned shipments for this order (no silent auto-assignment).
     mine = client.get("/api/shipments/mine", headers={"Authorization": f"Bearer {logistics}"})
     assert mine.status_code == 200
-    shipments = [s for s in mine.json() if s["order_id"] == order_id]
-    assert len(shipments) >= 1, "Logistics provider must see buyer-planned shipments"
+    unassigned = [s for s in mine.json() if s["order_id"] == order_id]
+    assert len(unassigned) == 0, "Buyer-planned route must not auto-assign a provider"
+
+    # Providers list is exposed so the buyer can choose one.
+    providers = client.get("/api/procurement/providers", params={"quantity_kg": 2500},
+                           headers={"Authorization": f"Bearer {buyer}"})
+    assert providers.status_code == 200, providers.text
+    assert len(providers.json()) >= 1, "At least one logistics provider should be listed"
+
+    # Buyer explicitly selects the SwiftAgro provider.
+    sel = client.post(
+        f"/api/procurement/orders/{order_id}/provider",
+        json={"provider_id": providers.json()[0]["id"]},
+        headers={"Authorization": f"Bearer {buyer}"},
+    )
+    assert sel.status_code == 200, sel.text
+
+    # After explicit selection the logistics provider sees the shipment.
+    mine2 = client.get("/api/shipments/mine", headers={"Authorization": f"Bearer {logistics}"})
+    shipments = [s for s in mine2.json() if s["order_id"] == order_id]
+    assert len(shipments) >= 1, "Logistics provider must see explicitly-selected shipments"
 
     step = client.patch(
         f"/api/shipments/{shipments[0]['id']}/status?new_status=picked_up",

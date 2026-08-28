@@ -62,11 +62,14 @@ def match_buyers(
             score += 5
             reasons.append("small contribution to bulk order")
 
-        # Quality
-        if req.get("quality_grade", "A") == quality:
+        # Quality (numeric grade ranking so worse grades can never be credited)
+        _rank = {"A": 4, "B": 3, "C": 2, "D": 1, "E": 0, "F": 0}
+        want_rank = _rank.get((req.get("quality_grade") or "A").strip().upper(), 0)
+        have_rank = _rank.get((quality or "A").strip().upper(), 0)
+        if want_rank == have_rank:
             score += 15
             reasons.append("quality grade match")
-        elif quality >= req.get("quality_grade", "A"):
+        elif have_rank > want_rank:
             score += 10
             reasons.append("quality meets or exceeds requirement")
 

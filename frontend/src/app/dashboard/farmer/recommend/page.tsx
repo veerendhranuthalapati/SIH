@@ -2,10 +2,12 @@
 
 import DashboardLayout from '@/components/DashboardLayout';
 import { api } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 
 function RecommendContent() {
+  const { t } = useI18n();
   const params = useSearchParams();
   const [listings, setListings] = useState<any[]>([]);
   const [farm, setFarm] = useState<any>(null);
@@ -42,7 +44,7 @@ function RecommendContent() {
       });
       setStrategy(data);
     } catch (e: any) {
-      setError(e.message || 'Failed to get recommendation');
+      setError(e.message || t('failedRecommendation'));
     } finally {
       setLoading(false);
     }
@@ -54,12 +56,12 @@ function RecommendContent() {
 
   return (
     <DashboardLayout>
-      <h1 className="text-2xl font-bold">AI Selling Strategy</h1>
-      <p className="text-gray-600 mt-1">Explainable decision engine maximizing expected net realization</p>
+      <h1 className="text-2xl font-bold">{t('aiSellingStrategy')}</h1>
+      <p className="text-gray-600 mt-1">{t('explainableEngine')}</p>
 
       <div className="mt-6 card space-y-4">
         <div>
-          <label className="block text-sm font-medium mb-1">Select Listing</label>
+          <label className="block text-sm font-medium mb-1">{t('selectListing')}</label>
           <select
             className="input"
             value={selectedId ?? ''}
@@ -73,7 +75,7 @@ function RecommendContent() {
           </select>
         </div>
         <button className="btn-primary" onClick={fetchRecommendation} disabled={loading}>
-          {loading ? 'Analyzing markets...' : 'Generate Selling Strategy'}
+          {loading ? t('analyzingMarkets') : t('generateSellingStrategy')}
         </button>
         {error && <p className="text-red-600 text-sm">{error}</p>}
       </div>
@@ -81,7 +83,7 @@ function RecommendContent() {
       {strategy && (
         <div className="mt-6 space-y-4">
           <div className="card bg-kisan-50 border-kisan-200">
-            <p className="text-sm text-kisan-700 font-medium uppercase tracking-wide">Best Market</p>
+            <p className="text-sm text-kisan-700 font-medium uppercase tracking-wide">{t('bestMarket2')}</p>
             <div className="flex flex-wrap gap-6 items-end justify-between mt-1">
               <div>
                 <p className="text-3xl font-bold text-kisan-900">{strategy.recommended_market.city}</p>
@@ -91,35 +93,35 @@ function RecommendContent() {
                 </p>
                 <div className="flex flex-wrap gap-2 mt-3">
                   <span className="badge bg-white text-kisan-800 capitalize">
-                    Channel: {strategy.recommended_channel}{strategy.recommended_buyer ? ` · ${strategy.recommended_buyer}` : ''}
+                    {t('channel')}: {strategy.recommended_channel}{strategy.recommended_buyer ? ` · ${strategy.recommended_buyer}` : ''}
                   </span>
-                  <span className="badge bg-white text-kisan-800">Confidence: {(strategy.confidence * 100).toFixed(0)}%</span>
-                  <span className="badge bg-white text-kisan-800 capitalize">Price trend: {strategy.price_trend}</span>
-                  <span className="badge bg-white text-kisan-800">Demand: {Number(strategy.demand_score).toFixed(0)}/100</span>
+                  <span className="badge bg-white text-kisan-800">{t('confidence')}: {(strategy.confidence * 100).toFixed(0)}%</span>
+                  <span className="badge bg-white text-kisan-800 capitalize">{t('price')} {t('trend2')}: {strategy.price_trend}</span>
+                  <span className="badge bg-white text-kisan-800">{t('demandLabel')}: {Number(strategy.demand_score).toFixed(0)}/100</span>
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-4 text-right">
                 <div>
-                  <p className="text-xs text-gray-500">Expected price</p>
+                  <p className="text-xs text-gray-500">{t('expectedPrice')}</p>
                   <p className="text-xl font-bold">₹{strategy.expected_price}/kg</p>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500">Logistics</p>
+                  <p className="text-xs text-gray-500">{t('logistics2')}</p>
                   <p className="text-xl font-bold">₹{strategy.recommended_market.logistics_cost_per_kg}/kg</p>
                   <p className="text-xs text-gray-400">{strategy.recommended_market.distance_km} km</p>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500">Net realization</p>
+                  <p className="text-xs text-gray-500">{t('netRealization2')}</p>
                   <p className="text-2xl font-bold text-kisan-700">₹{strategy.expected_net_realization_per_kg}/kg</p>
                   <p className="text-sm text-gray-600">₹{Number(strategy.expected_net_realization).toLocaleString()} total</p>
                 </div>
               </div>
             </div>
             <div className="mt-4 pt-3 border-t border-kisan-100 grid grid-cols-3 gap-4 text-sm">
-              <div><span className="text-gray-500">Gross realization</span><p className="font-medium">₹{Number(strategy.gross_realization_total).toLocaleString()}</p></div>
-              <div><span className="text-gray-500">Transaction costs</span><p className="font-medium">₹{Number(strategy.transaction_cost_total).toLocaleString()}</p></div>
+              <div><span className="text-gray-500">{t('grossRealization')}</span><p className="font-medium">₹{Number(strategy.gross_realization_total).toLocaleString()}</p></div>
+              <div><span className="text-gray-500">{t('transactionCosts')}</span><p className="font-medium">₹{Number(strategy.transaction_cost_total).toLocaleString()}</p></div>
               <div>
-                <span className="text-gray-500">Selling window</span>
+                <span className="text-gray-500">{t('sellingWindow')}</span>
                 <p className="font-medium">
                   {new Date(strategy.selling_window.start).toLocaleDateString()} — {new Date(strategy.selling_window.end).toLocaleDateString()}
                 </p>
@@ -128,7 +130,7 @@ function RecommendContent() {
           </div>
 
           <div className="card border-l-4 border-l-kisan-500">
-            <h3 className="font-semibold">Why this recommendation?</h3>
+            <h3 className="font-semibold">{t('whyThisRecommendation')}</h3>
             <ul className="mt-3 space-y-2">
               {strategy.reasons?.map((r: string, i: number) => (
                 <li key={i} className="flex gap-2 text-sm text-gray-700">
@@ -140,7 +142,7 @@ function RecommendContent() {
           </div>
 
           <div className="card">
-            <h3 className="font-semibold mb-4">Net Realization Comparison (₹/kg)</h3>
+            <h3 className="font-semibold mb-4">{t('netRealizationComparison')}</h3>
             <div className="space-y-3">
               {strategy.comparison?.map((m: any, i: number) => (
                 <div key={i}>
@@ -159,7 +161,7 @@ function RecommendContent() {
                     />
                   </div>
                   <p className="text-xs text-gray-400 mt-0.5">
-                    price ₹{m.expected_price_per_kg} · logistics ₹{m.logistics_cost_per_kg}/kg ({m.distance_km} km) · demand {Number(m.demand_score).toFixed(0)}/100
+                    {t('price')} ₹{m.expected_price_per_kg} · {t('logistics2')} ₹{m.logistics_cost_per_kg}/kg ({m.distance_km} km) · {t('demandLabel')} {Number(m.demand_score).toFixed(0)}/100
                   </p>
                 </div>
               ))}
@@ -167,22 +169,22 @@ function RecommendContent() {
           </div>
 
           <div className="card">
-            <h3 className="font-semibold mb-3">Candidate Selling Windows</h3>
+            <h3 className="font-semibold mb-3">{t('candidateWindows')}</h3>
             <div className="grid md:grid-cols-3 gap-3">
               {strategy.selling_window.candidates?.map((c: any, i: number) => (
                 <div key={i} className={`rounded-lg p-3 text-sm ${i === 0 ? 'bg-kisan-50 border border-kisan-200' : 'bg-gray-50'}`}>
                   <p className="font-medium">
                     {new Date(c.start).toLocaleDateString()} — {new Date(c.end).toLocaleDateString()}
                   </p>
-                  <p className="text-gray-600">₹{c.expected_price_per_kg}/kg expected</p>
-                  <p className="text-xs text-gray-400">score {c.score}</p>
+                  <p className="text-gray-600">₹{c.expected_price_per_kg}/kg {t('expected')}</p>
+                  <p className="text-xs text-gray-400">{t('score')} {c.score}</p>
                 </div>
               ))}
             </div>
           </div>
 
           <details className="card">
-            <summary className="font-semibold cursor-pointer">Full AI Explanation</summary>
+            <summary className="font-semibold cursor-pointer">{t('fullAiExplanation')}</summary>
             <p className="mt-3 text-gray-700 leading-relaxed text-sm">{strategy.explanation}</p>
           </details>
         </div>

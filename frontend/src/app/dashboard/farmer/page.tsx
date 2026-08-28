@@ -91,21 +91,21 @@ export default function FarmerDashboard() {
       (a: any, b: any) => a.distance_km - b.distance_km
     )[0];
     const out: string[] = [];
-    if (nearest && rec.expected_price_per_kg > nearest.expected_price_per_kg) out.push('Better price');
-    else if (nearest && rec.distance_km <= nearest.distance_km) out.push('Closest market');
+    if (nearest && rec.expected_price_per_kg > nearest.expected_price_per_kg) out.push('reasonBetterPrice');
+    else if (nearest && rec.distance_km <= nearest.distance_km) out.push('reasonClosest');
     const d = demandBand(Number(rec.demand_score) || 0);
-    if (d === 'high' || d === 'medium') out.push('Strong demand');
+    if (d === 'high' || d === 'medium') out.push('reasonStrongDemand');
     if (nearest && rec.expected_price_per_kg > 0 && rec.logistics_cost_per_kg / rec.expected_price_per_kg < 0.1)
-      out.push('Transport cost is manageable');
+      out.push('reasonTransportOk');
     if (strategy.expected_net_realization_per_kg >= rec.net_realization_per_kg)
-      out.push('Channel adds value over open market');
-    if (strategy.selling_window?.start) out.push('Good time to sell now');
+      out.push('reasonChannelValue');
+    if (strategy.selling_window?.start) out.push('reasonGoodTime');
     return out.slice(0, 4);
   }, [strategy]);
 
   return (
     <DashboardLayout>
-      <p className="label-micro">Decision Cockpit</p>
+      <p className="label-micro">{t('decisionCockpit')}</p>
       <h1 className="text-2xl md:text-[28px] font-bold tracking-tight text-charcoal-900 mt-1">
         {t((new Date().getHours() < 12 ? 'goodMorning' : new Date().getHours() < 17 ? 'goodAfternoon' : 'goodEvening') as never)}, {user?.full_name?.split(' ')[0] || 'Farmer'}
       </h1>
@@ -203,7 +203,7 @@ export default function FarmerDashboard() {
                       <div>
                         <p className="label-micro-onhero flex items-center gap-1.5">
                           {t('howSure')}
-                          <InfoHint dark text="Composite model score based on data depth and freshness — not a probability." />
+                          <InfoHint dark text={t('confTooltip')} />
                         </p>
                         <p className="text-xl font-semibold num mt-1 text-gold-300">
                           {(strategy.confidence * 100).toFixed(0)}%
@@ -226,7 +226,7 @@ export default function FarmerDashboard() {
                         <p className="label-micro-onhero mb-2">{t('whyTitle')}</p>
                         <ul className="flex flex-wrap gap-2">
                           {simpleReasons.map((r) => (
-                            <li key={r} className="badge badge-onhero normal-case">✓ {r}</li>
+                            <li key={r} className="badge badge-onhero normal-case">✓ {t(r)}</li>
                           ))}
                         </ul>
                       </div>
@@ -266,7 +266,7 @@ export default function FarmerDashboard() {
                         i === 0 ? 'bg-leaf-600 text-white' : 'bg-rice-200 text-charcoal-600'
                       }`}
                     >
-                      {i === 0 ? t('bestOption').split(' ')[0] : i === 1 ? 'NEXT' : 'THEN'}
+                      {i === 0 ? t('bestOption').split(' ')[0] : i === 1 ? t('next') : t('then')}
                     </span>
                     <span className="font-semibold text-charcoal-900 min-w-0 truncate">{m.city}</span>
                     <span className="ml-auto shrink-0">

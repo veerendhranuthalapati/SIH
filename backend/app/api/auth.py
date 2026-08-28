@@ -1,8 +1,8 @@
 ﻿import logging
-from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.auth import create_access_token, get_password_hash, verify_password
@@ -51,4 +51,21 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
 @router.get("/me", response_model=UserOut)
 def me(current_user: User = Depends(get_current_user)):
+    return current_user
+
+
+class LanguagePreference(BaseModel):
+    preferred_language: str
+
+
+@router.patch("/me/lang", response_model=UserOut)
+def update_language(
+    payload: LanguagePreference,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    current_user.preferred_language = payload.preferred_language
+    db.commit()
+    db.refresh(current_user)
+    logger.info("Updated language for %s to %s", current_user.email, payload.preferred_language)
     return current_user

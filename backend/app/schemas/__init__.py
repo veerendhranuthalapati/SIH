@@ -31,6 +31,13 @@ class UserCreate(BaseModel):
     role: UserRole = UserRole.FARMER
     preferred_language: str = "en"
 
+    @field_validator("role")
+    @classmethod
+    def _no_public_admin(cls, role: UserRole) -> UserRole:
+        if role == UserRole.ADMIN:
+            raise ValueError("Admin role cannot be self-registered")
+        return role
+
 
 class UserOut(BaseModel):
     id: int
@@ -97,8 +104,11 @@ class ListingUpdate(BaseModel):
 
 class ListingOut(BaseModel):
     id: int
+    produce_id: str = ""
     crop_name: str
     quantity_kg: float
+    reserved_quantity_kg: float = 0.0
+    available_quantity_kg: float
     quality_grade: str
     expected_harvest_date: datetime
     price_per_kg: float | None
@@ -108,6 +118,7 @@ class ListingOut(BaseModel):
     location_name: str | None = None
 
     model_config = {"from_attributes": True}
+
 
 
 class ListingDetailOut(ListingOut):
@@ -195,6 +206,8 @@ class ProcurementOut(BaseModel):
     id: int
     crop_name: str
     quantity_kg: float
+    allocated_quantity_kg: float = 0.0
+    remaining_quantity_kg: float = 0.0
     quality_grade: str
     target_region: str
     delivery_deadline: datetime
@@ -203,6 +216,22 @@ class ProcurementOut(BaseModel):
     buyer_name: str | None = None
 
     model_config = {"from_attributes": True}
+
+
+class ProviderOut(BaseModel):
+    id: int
+    name: str
+    vehicle_type: str | None = None
+    capacity_kg: float | None = None
+    service_region: str | None = None
+    rating: float | None = None
+    available_capacity_kg: float = 0.0
+    feasible: bool = True
+
+
+class ProviderSelectIn(BaseModel):
+    provider_id: int
+
 
 
 class OrderCreate(BaseModel):
@@ -222,6 +251,8 @@ class OrderOut(BaseModel):
     total_amount: float
     status: str
     delivery_type: str
+    procurement_id: int | None = None
+    logistics_provider_id: int | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}

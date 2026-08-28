@@ -17,6 +17,7 @@ class AggregationCandidate:
     longitude: float
     distance_km: float
     price_per_kg: float
+    available_quantity_kg: float = 0.0
 
 
 @dataclass
@@ -38,12 +39,26 @@ def aggregate_supply(
     max_radius_km: float = 200,
 ) -> AggregationPlan | None:
     """
-    Greedy aggregation: pick nearest farmers with matching crop/quality until quantity met.
+    Greedy aggregation over ONLY the currently-available stock.
+
+    Each selected listing contributes at most its `available_quantity_kg`
+    (total declared minus already-reserved). Partial allocation is supported:
+    a single listing may be committed less than its full available quantity,
+    so the plan can never overshoot what is actually sellable.
     """
     candidates: list[AggregationCandidate] = []
 
     for listing in listings:
         if listing["quality_grade"] != quality_grade:
+            continue
+        # Prefer the explicitly-passed available stock (procurement endpoint);
+        # fall back to the listing total for plain planners that don't track
+        # reservations yet.
+        available = listing.get("available_quantity_kg")
+        if available is None:
+            available = listing["quantity_kg"]
+        available = float(available or 0.0)
+        if available <= 0:
             continue
         dist = haversine_km(
             target_lat, target_lon,
@@ -56,7 +71,8 @@ def aggregate_supply(
                 listing_id=listing["id"],
                 farmer_id=listing["farmer_id"],
                 farmer_name=listing["farmer_name"],
-                quantity_kg=listing["quantity_kg"],
+                quantity_kg=available,
+                available_quantity_kg=float(available),
                 quality_grade=listing["quality_grade"],
                 location_name=listing["location_name"],
                 latitude=listing["latitude"],
@@ -71,18 +87,24 @@ def aggregate_supply(
 
     selected: list[AggregationCandidate] = []
     accumulated = 0.0
+    remaining = required_quantity_kg
 
     for c in candidates:
         if accumulated >= required_quantity_kg:
             break
+        take = min(c.quantity_kg, remaining)
+        c.quantity_kg = round(take, 2)
         selected.append(c)
-        accumulated += c.quantity_kg
+        accumulated += take
+        remaining -= take
 
     if not selected:
         return None
 
     total_qty = sum(s.quantity_kg for s in selected)
-    avg_price = sum(s.quantity_kg * s.price_per_kg for s in selected) / total_qty
+    # Protect against division by zero if everything allocated is 0 (should not happen).
+    safe_total = total_qty if total_qty > 0 else 1.0
+    avg_price = sum(s.quantity_kg * s.price_per_kg for s in selected) / safe_total
     logistics = sum(s.distance_km * 0.5 * (s.quantity_kg / 1000) for s in selected)
     fulfillment = min(100, accumulated / required_quantity_kg * 100)
 

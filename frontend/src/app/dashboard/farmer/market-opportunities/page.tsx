@@ -13,6 +13,7 @@ import {
   NetWaterfall,
 } from '@/components/ui';
 import { DISCLAIMER, simulateScenario, type ScenarioOutput } from '@/lib/simulator';
+import { useI18n } from '@/lib/i18n';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 
@@ -63,6 +64,7 @@ interface OpportunitiesResponse {
 const inr = (n: number) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: n < 100 ? 2 : 0 })}`;
 
 function OpportunitiesContent() {
+  const { t } = useI18n();
   const params = useSearchParams();
   const [listings, setListings] = useState<any[]>([]);
   const [farm, setFarm] = useState<any>(null);
@@ -200,18 +202,18 @@ function OpportunitiesContent() {
 
   return (
     <DashboardLayout>
-      <MicroLabel>Market intelligence</MicroLabel>
+      <MicroLabel>{t('offerProfiles')}</MicroLabel>
       <div className="flex flex-wrap items-baseline gap-x-3">
         <h1 className="display-hero text-3xl md:text-5xl text-charcoal-900 mt-1">
-          Where should {user?.full_name?.split(' ')[0]?.toLowerCase() || 'you'} sell?
+          {t('whereShouldSell')} {user?.full_name?.split(' ')[0]?.toLowerCase() || 'you'} sell?
         </h1>
         <InfoHint text={DISCLAIMER} />
       </div>
       {selectedListing && (
         <p className="text-charcoal-500 mt-2 text-sm md:text-base">
-          {Number(simQty).toLocaleString()} kg Grade-{simGrade} {selectedListing.crop_name}
+          {Number(simQty).toLocaleString()} kg {t('gradeDash')}{simGrade} {selectedListing.crop_name}
           {farm?.location_name ? ` · ${farm.location_name}` : ''}
-          {simHarvestDate ? ` · harvest ${new Date(simHarvestDate).toLocaleDateString()}` : ''}
+          {simHarvestDate ? ` · ${t('harvestWord')} ${new Date(simHarvestDate).toLocaleDateString()}` : ''}
         </p>
       )}
 
@@ -229,7 +231,7 @@ function OpportunitiesContent() {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">Quantity (kg)</label>
+            <label className="block text-sm font-medium mb-1">{t('quantityKgLabel')}</label>
             <input className="input" type="number" min={1} value={simQty}
               onChange={(e) => setSimQty(Math.max(1, Number(e.target.value)))} />
           </div>
@@ -239,7 +241,7 @@ function OpportunitiesContent() {
           </div>
           <div className="flex items-end">
             <button className="btn-primary w-full" onClick={fetchOpportunities} disabled={loading || !farm || listings.length === 0}>
-              {loading ? 'Analyzing markets…' : 'Compare Regional Markets'}
+              {loading ? t('analyzingMarkets') : 'Compare Regional Markets'}
             </button>
           </div>
         </div>
@@ -247,7 +249,7 @@ function OpportunitiesContent() {
         {error && <p className="text-red-600 text-sm">{error}</p>}
         <AnalyzingPanel
           active={loading}
-          steps={['Analyzing market prices', 'Analyzing demand', 'Calculating logistics', 'Comparing net realization']}
+          steps={[t('analyzingPrices'), t('analyzingDemand'), t('calculatingLogistics'), t('comparingOptions')]}
         />
       </div>
 
@@ -264,29 +266,29 @@ function OpportunitiesContent() {
           <div className="panel-hero p-6 md:p-8 mt-5 animate-rise">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="label-micro-onhero">#1 Best market</p>
+                <p className="label-micro-onhero">{t('bestMarket')}</p>
                 <h2 className="display-hero text-4xl md:text-5xl mt-1">{result.recommended_market.city}</h2>
                 <p className="text-rice-200/75 text-sm mt-1.5">
                   {result.recommended_market.market_name}
                   {result.recommended_market.district ? ` · ${result.recommended_market.district}` : ''} ·{' '}
-                  {Math.round(result.recommended_market.distance_km)} km from your farm
+                  {Math.round(result.recommended_market.distance_km)} km {t('fromYourFarm')}
                 </p>
               </div>
               <ConfidenceRing value={result.recommended_market.confidence} onHero />
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-5 mt-6 pt-5 border-t border-white/10">
-              <Metric label="Expected price" value={`${inr(result.recommended_market.expected_price_per_kg)}/kg`} sub={`trend: ${result.recommended_market.price_trend}`} onHero />
-              <Metric label="Logistics" value={`${inr(result.recommended_market.logistics_cost_per_kg)}/kg`} sub={`${Math.round(result.recommended_market.distance_km)} km haul`} onHero />
+              <Metric label={t('expectedPrice')} value={`${inr(result.recommended_market.expected_price_per_kg)}/kg`} sub={`${t('trend2')}: ${result.recommended_market.price_trend}`} onHero />
+              <Metric label={t('transport')} value={`${inr(result.recommended_market.logistics_cost_per_kg)}/kg`} sub={`${Math.round(result.recommended_market.distance_km)} km haul`} onHero />
               <Metric
-                label="Demand index"
+                label={t('demandLabel')}
                 value={`${Number(result.recommended_market.demand_score).toFixed(0)}/100`}
                 onHero
               />
               <Metric
-                label="Expected net realization"
+                label={t('netRealizationTerm')}
                 value={`${inr(result.recommended_market.net_realization_per_kg)}/kg`}
-                sub={`${inr(result.recommended_market.net_realization_total)} total`}
+                sub={`${inr(result.recommended_market.net_realization_total)} ${t('total')}`}
                 tone="accent"
                 onHero
               />
@@ -294,11 +296,11 @@ function OpportunitiesContent() {
 
             <div className="mt-6 pt-5 border-t border-white/10 grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6">
               <NetWaterfall
-                netLabel="Open-market net / kg"
+                netLabel={t('netRealization2')}
                 rows={[
-                  { label: 'Expected price', amount: result.recommended_market.expected_price_per_kg, kind: 'plus' },
+                  { label: t('expectedPrice'), amount: result.recommended_market.expected_price_per_kg, kind: 'plus' },
                   {
-                    label: 'Logistics',
+                    label: t('transport'),
                     amount: result.recommended_market.logistics_cost_per_kg,
                     kind: 'minus',
                     note: `${Math.round(result.recommended_market.distance_km)} km`,
@@ -315,7 +317,7 @@ function OpportunitiesContent() {
               <div className="flex flex-col justify-center gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <InfoHint dark text={DEMAND_HINT} />
-                  <span className="badge badge-onhero capitalize">Risk: {result.recommended_market.risk_label}</span>
+                  <span className="badge badge-onhero capitalize">{t('risk')}: {result.recommended_market.risk_label}</span>
                   {result.recommended_channel && (
                     <span className="badge badge-onhero">
                       Suggested channel: {result.recommended_channel.toUpperCase()}
@@ -345,7 +347,7 @@ function OpportunitiesContent() {
           <div className="mt-5 grid lg:grid-cols-2 gap-5">
             <div className="card">
               <details open>
-                <summary className="font-semibold cursor-pointer text-charcoal-900">Why this market?</summary>
+                <summary className="font-semibold cursor-pointer text-charcoal-900">{t('whyThisMarket')}</summary>
                 <p className="mt-2 text-sm text-charcoal-600 leading-relaxed">{result.explanation}</p>
                 <ul className="mt-3 space-y-1.5">
                   {result.recommended_market.reasons.map((r, i) => (
@@ -362,7 +364,7 @@ function OpportunitiesContent() {
             </div>
 
             <div className="card">
-              <h3 className="font-semibold text-charcoal-900">Why not the closest market?</h3>
+              <h3 className="font-semibold text-charcoal-900">{t('whyNotClosest')}</h3>
               {!closest ? (
                 <p className="text-sm text-charcoal-500 mt-2">Run an analysis to see the trade-off.</p>
               ) : closest.city === rec!.city ? (
@@ -411,7 +413,7 @@ function OpportunitiesContent() {
             <div className="card">
               <h3 className="font-semibold mb-3 text-charcoal-900">Regional view</h3>
               <MarketMap
-                origin={farm ? { latitude: farm.latitude, longitude: farm.longitude, label: farm.location_name?.split(',')[0] ?? 'Your farm' } : null}
+                origin={farm ? { latitude: farm.latitude, longitude: farm.longitude, label: farm.location_name?.split(',')[0] ?? t('myFarmFallback') } : null}
                 activeCity={simCity}
                 onSelectCity={(city) => {
                   setSimCity(city);
@@ -485,7 +487,7 @@ function OpportunitiesContent() {
               </div>
               {result.excluded_markets.length > 0 && (
                 <div className="mt-3 text-xs text-charcoal-400 border-t border-charcoal-900/10 pt-2">
-                  <p className="font-medium">Excluded from comparison:</p>
+                  <p className="font-medium">{t('excludedFrom')}</p>
                   {result.excluded_markets.map((e) => (
                     <p key={e.market_name}>{e.city}: {e.reason}</p>
                   ))}
@@ -496,14 +498,14 @@ function OpportunitiesContent() {
 
           {/* WHAT-IF SIMULATOR */}
           <div className="mt-8">
-            <MicroLabel>What-if simulator</MicroLabel>
+            <MicroLabel>{t('whatIfSimulator')}</MicroLabel>
             <h2 className="text-xl md:text-2xl font-bold tracking-tight text-charcoal-900 mt-0.5">
-              What happens if you change your selling strategy?
+              {t('whatHappensIf')}
             </h2>
-            <p className="text-charcoal-500 text-sm mt-1">Change any input — the estimate recalculates instantly. Compare against the current and recommended plans.</p>
+            <p className="text-charcoal-500 text-sm mt-1">{t('changeAnyInput')}</p>
             <div className="card mt-3 grid md:grid-cols-4 gap-4">
               <div>
-                <label className="block text-sm font-medium mb-1">Quantity (kg)</label>
+                <label className="block text-sm font-medium mb-1">{t('quantityKgLabel')}</label>
                 <input type="range" min={100} max={20000} step={100} value={simQty} className="w-full accent-green-700"
                   onChange={(e) => setSimQty(Number(e.target.value))} />
                 <input className="input mt-1" type="number" min={1} value={simQty} onChange={(e) => setSimQty(Math.max(1, Number(e.target.value)))} />
@@ -523,7 +525,7 @@ function OpportunitiesContent() {
               <div>
                 <label className="block text-sm font-medium mb-1">Selling date</label>
                 <input className="input" type="date" value={simSaleDate} onChange={(e) => setSimSaleDate(e.target.value)} />
-                <p className="text-xs text-gray-400 mt-1">Harvest: {new Date(simHarvestDate).toLocaleDateString()}</p>
+                <p className="text-xs text-gray-400 mt-1">{t('harvestWord')}: {new Date(simHarvestDate).toLocaleDateString()}</p>
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Channel</label>
@@ -541,11 +543,11 @@ function OpportunitiesContent() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Expected price (₹/kg)</label>
+                <label className="block text-sm font-medium mb-1">{t('expectedPrice')} (₹/kg)</label>
                 <input className="input" type="number" min={0} step={0.5} value={simPrice} onChange={(e) => setSimPrice(Math.max(0, Number(e.target.value)))} />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Logistics cost</label>
+                <label className="block text-sm font-medium mb-1">{t('logisticsCost')}</label>
                 <div className="flex gap-2">
                   <button className={`btn-secondary text-xs px-2 ${simLogisticsMode === 'auto' ? '!border-kisan-500 !text-kisan-700' : ''}`} onClick={() => setSimLogisticsMode('auto')}>Auto ({Math.round(selectedMarket?.distance_km ?? 0)}km)</button>
                   <button className={`btn-secondary text-xs px-2 ${simLogisticsMode === 'manual' ? '!border-kisan-500 !text-kisan-700' : ''}`} onClick={() => setSimLogisticsMode('manual')}>Custom</button>
@@ -564,10 +566,10 @@ function OpportunitiesContent() {
                 <div className="card">
                   <h3 className="font-semibold mb-3">Your scenario — expected outcome</h3>
                   <div className="grid grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-lg bg-gray-50 p-3"><p className="text-gray-500 text-xs">Gross revenue</p><p className="text-lg font-bold">{inr(yourScenario.gross_revenue_total)}</p></div>
-                    <div className="rounded-lg bg-gray-50 p-3"><p className="text-gray-500 text-xs">Logistics cost</p><p className="text-lg font-bold">−{inr(yourScenario.logistics_cost_total)}</p><p className="text-xs text-gray-400">{inr(yourScenario.logistics_cost_per_kg)}/kg</p></div>
-                    <div className="rounded-lg bg-gray-50 p-3"><p className="text-gray-500 text-xs">Transaction cost</p><p className="text-lg font-bold">−{inr(yourScenario.transaction_cost_total)}</p><p className="text-xs text-gray-400">platform fee {yourScenario.platform_fee_percent}%</p></div>
-                    <div className="rounded-lg bg-kisan-50 p-3"><p className="text-kisan-700 text-xs">Expected net realization</p><p className="text-xl font-bold text-kisan-700">{inr(yourScenario.net_realization_total)}</p><p className="text-xs text-kisan-600">{inr(yourScenario.net_realization_per_kg)}/kg</p></div>
+                    <div className="rounded-lg bg-gray-50 p-3"><p className="text-gray-500 text-xs">{t('grossRevenue')}</p><p className="text-lg font-bold">{inr(yourScenario.gross_revenue_total)}</p></div>
+                    <div className="rounded-lg bg-gray-50 p-3"><p className="text-gray-500 text-xs">{t('logisticsCost')}</p><p className="text-lg font-bold">−{inr(yourScenario.logistics_cost_total)}</p><p className="text-xs text-gray-400">{inr(yourScenario.logistics_cost_per_kg)}/kg</p></div>
+                    <div className="rounded-lg bg-gray-50 p-3"><p className="text-gray-500 text-xs">{t('transactionCosts')}</p><p className="text-lg font-bold">−{inr(yourScenario.transaction_cost_total)}</p><p className="text-xs text-gray-400">{t('platformFee')} {yourScenario.platform_fee_percent}%</p></div>
+                    <div className="rounded-lg bg-kisan-50 p-3"><p className="text-kisan-700 text-xs">{t('netRealizationTerm')}</p><p className="text-xl font-bold text-kisan-700">{inr(yourScenario.net_realization_total)}</p><p className="text-xs text-kisan-600">{inr(yourScenario.net_realization_per_kg)}/kg</p></div>
                   </div>
                   {yourScenario.adjustments.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -577,13 +579,13 @@ function OpportunitiesContent() {
                     </div>
                   )}
                   <p className="text-xs text-gray-400 mt-3">
-                    Effective price after adjustments: {inr(yourScenario.effective_price_per_kg)}/kg (quoted {inr(yourScenario.quoted_price_per_kg)}).
+                    {t('effectivePrice')} {inr(yourScenario.effective_price_per_kg)}/kg ({t('quoted')} {inr(yourScenario.quoted_price_per_kg)}).
                   </p>
                 </div>
 
                 <div className="card">
-                  <h3 className="font-semibold mb-1">Scenario comparison — expected net total</h3>
-                  <p className="text-xs text-gray-400 mb-3">Estimated earnings before money moves. Not guaranteed.</p>
+                  <h3 className="font-semibold mb-1">{t('scenarioTotal')}</h3>
+                  <p className="text-xs text-gray-400 mb-3">{t('estimatedEarnings')}</p>
                   <div className="space-y-4">
                     {baselineScenarios.map((s, i) => {
                       const isYours = s.label.startsWith('Your scenario');
@@ -614,8 +616,9 @@ function OpportunitiesContent() {
 }
 
 export default function MarketOpportunitiesPage() {
+  const { t } = useI18n();
   return (
-    <Suspense fallback={<div className="p-8 text-center">Loading...</div>}>
+    <Suspense fallback={<div className="p-8 text-center">{t('loading')}</div>}>
       <OpportunitiesContent />
     </Suspense>
   );
