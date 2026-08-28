@@ -30,6 +30,16 @@ class UserCreate(BaseModel):
     phone: str | None = None
     role: UserRole = UserRole.FARMER
     preferred_language: str = "en"
+    farm_name: str | None = None
+    farm_location: str | None = None
+    primary_produce: str | None = None
+    company_name: str | None = None
+    contact_person: str | None = None
+    service_area: str | None = None
+    business_type: str | None = None
+    fleet_info: str | None = None
+    vehicle_type: str | None = None
+    vehicle_capacity_kg: float | None = None
 
     @field_validator("role")
     @classmethod
@@ -312,6 +322,10 @@ class VoiceResponseOut(BaseModel):
     response_text: str
     language: str
     recommendation: RecommendationOut | None = None
+    prices_data: list[dict] | None = None
+    weather_data: dict | None = None
+    orders_data: list[dict] | None = None
+    buyers_data: list[dict] | None = None
 
 
 class SellingStrategyRequest(BaseModel):

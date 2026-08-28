@@ -73,6 +73,14 @@ export default function SignupPage() {
         phone: extra.phone?.trim() || undefined,
         role,
         preferred_language: getLang(),
+        farm_name: extra.farmName?.trim() || undefined,
+        farm_location: extra.farmLocation?.trim() || undefined,
+        primary_produce: extra.primaryProduce?.trim() || undefined,
+        company_name: extra.companyName?.trim() || undefined,
+        contact_person: extra.contactPerson?.trim() || undefined,
+        service_area: extra.serviceArea?.trim() || undefined,
+        business_type: extra.businessType?.trim() || undefined,
+        fleet_info: extra.fleetInfo?.trim() || undefined,
       });
       setState('success');
       // Post-signup auto-login (backend returns a JWT on login).

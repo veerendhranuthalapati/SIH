@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +15,7 @@ from app.api.shipments import router as shipments_router
 from app.api.v1.logistics import router as v1_logistics_router
 from app.api.v1.recommendations import router as v1_recommendations_router
 from app.api.voice import router as voice_router
+from app.api.weather import router as weather_router
 from app.config import settings
 from app.database import Base, engine, ensure_schema_upgrades
 from app.services.seed import seed
@@ -48,6 +49,7 @@ app.include_router(admin_router, prefix="/api")
 app.include_router(voice_router, prefix="/api")
 app.include_router(v1_recommendations_router, prefix="/api")
 app.include_router(v1_logistics_router, prefix="/api")
+app.include_router(weather_router, prefix="/api")
 
 
 from app.services.lbro import service as lbro_service

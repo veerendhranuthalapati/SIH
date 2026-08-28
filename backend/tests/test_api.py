@@ -516,3 +516,111 @@ def test_route_by_buyer_does_not_silently_assign_provider(client):
         headers={"Authorization": f"Bearer {logistics}"},
     )
     assert step.status_code == 200, step.text
+
+
+def test_weather_hazards_and_risk_api(client):
+    farmer_tok = login(client, "ravi@kisanlink.demo")
+    hazards = client.get("/api/weather/hazards").json()
+    assert len(hazards) >= 5
+    for h in hazards:
+        assert "hazard" in h
+        assert "severity" in h
+        assert "location" in h
+        assert "time_window" in h
+        assert "source" in h
+        assert "advisory" in h
+
+    risk = client.get(
+        "/api/weather/risk",
+        params={"location": "Mysuru", "crop": "Tomato", "harvest_days": 2},
+        headers={"Authorization": f"Bearer {farmer_tok}"},
+    ).json()
+    assert risk["severity"] in ("NONE", "LOW", "MODERATE", "HIGH", "SEVERE")
+    assert "risk_score" in risk
+    assert "selling_urgency" in risk
+
+
+def test_signup_role_profiles_and_admin_rejection(client):
+    # Public registration of admin must be rejected
+    bad_admin = client.post(
+        "/api/auth/register",
+        json={
+            "email": "hacker@test.demo",
+            "password": "password123",
+            "full_name": "Fake Admin",
+            "role": "admin",
+        },
+    )
+    assert bad_admin.status_code == 422, "Admin self-registration must be rejected"
+
+    # Farmer registration creates farm
+    farmer_reg = client.post(
+        "/api/auth/register",
+        json={
+            "email": "new_farmer_99@test.demo",
+            "password": "password123",
+            "full_name": "Kiran Patel",
+            "phone": "9876543210",
+            "role": "farmer",
+            "preferred_language": "hi",
+            "farm_name": "Kiran Agro Farm",
+            "farm_location": "Mysuru South",
+            "primary_produce": "Tomato, Onion",
+        },
+    )
+    assert farmer_reg.status_code == 200, farmer_reg.text
+    user_data = farmer_reg.json()
+    assert user_data["email"] == "new_farmer_99@test.demo"
+    assert user_data["role"] == "farmer"
+
+    # Logistics registration stores vehicle capacity
+    logistics_reg = client.post(
+        "/api/auth/register",
+        json={
+            "email": "fast_freight_99@test.demo",
+            "password": "password123",
+            "full_name": "Fast Freight Logistics",
+            "role": "logistics",
+            "vehicle_type": "Heavy Truck",
+            "vehicle_capacity_kg": 5000.0,
+            "service_area": "Karnataka & Telangana",
+        },
+    )
+    assert logistics_reg.status_code == 200, logistics_reg.text
+
+
+def test_multilingual_voice_assistant(client):
+    farmer_tok = login(client, "ravi@kisanlink.demo")
+
+    # English query
+    en_res = client.post(
+        "/api/voice/interact",
+        json={"text": "Where should I sell my tomatoes?", "language": "en"},
+        headers={"Authorization": f"Bearer {farmer_tok}"},
+    ).json()
+    assert en_res["intent"] == "selling_recommendation"
+    assert en_res["recommendation"] is not None
+
+    # Hindi query
+    hi_res = client.post(
+        "/api/voice/interact",
+        json={"text": "टमाटर का भाव क्या है?", "language": "hi"},
+        headers={"Authorization": f"Bearer {farmer_tok}"},
+    ).json()
+    assert hi_res["intent"] == "regional_prices"
+
+    # Kannada query
+    kn_res = client.post(
+        "/api/voice/interact",
+        json={"text": "ಹವಾಮಾನ ಎಚ್ಚರಿಕೆ ಏನು?", "language": "kn"},
+        headers={"Authorization": f"Bearer {farmer_tok}"},
+    ).json()
+    assert kn_res["intent"] in ("weather_risk", "general")
+
+    # Telugu query
+    te_res = client.post(
+        "/api/voice/interact",
+        json={"text": "టమోటా ధర ఎంత?", "language": "te"},
+        headers={"Authorization": f"Bearer {farmer_tok}"},
+    ).json()
+    assert te_res["intent"] == "regional_prices"

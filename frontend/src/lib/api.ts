@@ -30,6 +30,16 @@ export async function register(data: {
   phone?: string;
   role: string;
   preferred_language?: string;
+  farm_name?: string;
+  farm_location?: string;
+  primary_produce?: string;
+  company_name?: string;
+  contact_person?: string;
+  service_area?: string;
+  business_type?: string;
+  fleet_info?: string;
+  vehicle_type?: string;
+  vehicle_capacity_kg?: number;
 }): Promise<User> {
   const res = await fetch(`${API_URL}/api/auth/register`, {
     method: 'POST',
@@ -169,4 +179,15 @@ export const api = {
     apiFetch<any>(`/api/orders/${orderId}/cancel`, { method: 'POST' }),
   cancelAggregation: (aggId: number) =>
     apiFetch<any>(`/api/procurement/aggregations/${aggId}/cancel`, { method: 'POST' }),
+  weatherHazards: (region?: string) => {
+    const q = region ? `?region=${encodeURIComponent(region)}` : '';
+    return apiFetch<any[]>(`/api/weather/hazards${q}`);
+  },
+  weatherRisk: (location?: string, crop?: string, harvestDays?: number) => {
+    const p = new URLSearchParams();
+    if (location) p.set('location', location);
+    if (crop) p.set('crop', crop);
+    if (harvestDays != null) p.set('harvest_days', String(harvestDays));
+    return apiFetch<any>(`/api/weather/risk?${p.toString()}`);
+  },
 };
