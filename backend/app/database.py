@@ -8,12 +8,40 @@ from app.config import settings
 
 logger = logging.getLogger(__name__)
 
-connect_args = {"check_same_thread": False} if settings.use_sqlite else {}
-engine = create_engine(
-    settings.sqlalchemy_database_url,
-    connect_args=connect_args,
-    pool_pre_ping=True,
-)
+
+def _create_database_engine():
+    """Create database engine with automatic graceful fallback to SQLite if PostgreSQL is unreachable."""
+    if settings.use_sqlite:
+        return create_engine(
+            settings.sqlalchemy_database_url,
+            connect_args={"check_same_thread": False},
+            pool_pre_ping=True,
+        )
+
+    try:
+        eng = create_engine(
+            settings.sqlalchemy_database_url,
+            pool_pre_ping=True,
+        )
+        # Test connection immediately
+        with eng.connect() as conn:
+            pass
+        return eng
+    except Exception as e:
+        logger.warning(
+            "Could not connect to PostgreSQL at %s (%s). Falling back gracefully to SQLite for reliable deployment.",
+            settings.database_url,
+            e,
+        )
+        settings.use_sqlite = True
+        return create_engine(
+            f"sqlite:///{settings.sqlite_path}",
+            connect_args={"check_same_thread": False},
+            pool_pre_ping=True,
+        )
+
+
+engine = _create_database_engine()
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
