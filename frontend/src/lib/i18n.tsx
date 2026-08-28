@@ -1738,6 +1738,8 @@ export function setStoredLang(l: Lang) {
   if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_KEY, l);
 }
 
+export const setLang = setStoredLang;
+
 type TFn = (key: string) => string;
 
 interface I18nCtx {

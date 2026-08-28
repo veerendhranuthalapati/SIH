@@ -40,6 +40,9 @@ export async function register(data: {
   fleet_info?: string;
   vehicle_type?: string;
   vehicle_capacity_kg?: number;
+  district?: string;
+  state?: string;
+  acreage?: number;
 }): Promise<User> {
   const res = await fetch(`${API_URL}/api/auth/register`, {
     method: 'POST',
