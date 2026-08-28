@@ -114,6 +114,7 @@ export const api = {
   myListings: () => apiFetch<any[]>('/api/farmers/listings'),
   createListing: (data: object) => apiFetch<any>('/api/farmers/listings', { method: 'POST', body: JSON.stringify(data) }),
   updateListing: (id: number, data: object) => apiFetch<any>(`/api/farmers/listings/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteListing: (id: number) => apiFetch<any>(`/api/farmers/listings/${id}`, { method: 'DELETE' }),
   getFarm: () => apiFetch<any>('/api/farmers/farm'),
   prices: (crop?: string, city?: string) => {
     const p = new URLSearchParams();

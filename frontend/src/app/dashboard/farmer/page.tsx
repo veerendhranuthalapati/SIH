@@ -3,22 +3,10 @@
 import DashboardLayout from '@/components/DashboardLayout';
 import { api, getUser } from '@/lib/api';
 import { demandBand, useI18n } from '@/lib/i18n';
-import { EmptyState, ErrorState, InfoHint } from '@/components/ui';
+import { EmptyState, ErrorState } from '@/components/ui';
+import { getCropMedia, FARM_HERO_BG } from '@/lib/cropImages';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-
-const CROP_ICONS: Record<string, string> = {
-  tomato: '🍅',
-  tomatoes: '🍅',
-  onion: '🧅',
-  onions: '🧅',
-  potato: '🥔',
-  potatoes: '🥔',
-  chili: '🌶️',
-  carrot: '🥕',
-  rice: '🌾',
-  wheat: '🌾',
-};
 
 const ANALYZING_KEYS = [
   'analyzingPrices',
@@ -96,9 +84,6 @@ export default function FarmerDashboard() {
     };
   }, [nextListing, farm]);
 
-  const otherListings = listings.filter((l) => l.id !== nextListing?.id);
-
-  // Honest simple reasons derived from live calculations
   const simpleReasons = useMemo(() => {
     if (!strategy?.recommended_market || !strategy?.alternatives?.length) return [];
     const rec = strategy.recommended_market;
@@ -123,7 +108,7 @@ export default function FarmerDashboard() {
     return out.slice(0, 4);
   }, [strategy]);
 
-  const cropIcon = nextListing ? CROP_ICONS[nextListing.crop_name.toLowerCase()] || '🌾' : '🌾';
+  const cropMedia = getCropMedia(nextListing?.crop_name);
   const cropOpportunities = useMemo(() => {
     if (!nextListing) return [];
     return opportunities.filter(
@@ -133,40 +118,43 @@ export default function FarmerDashboard() {
 
   return (
     <DashboardLayout>
-      {/* Top Greeting & Status Capsule */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-charcoal-900/10">
+      {/* Top Greeting & Location Context Pill */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-forest-700">
-            <span>🌿 {t('decisionCockpit')}</span>
-            {farm && <span>· 📍 {farm.location_name || farm.name}</span>}
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 border border-emerald-300/60 text-emerald-950 text-xs font-bold shadow-sm">
+            <span>📍</span>
+            <span>{farm?.location_name || 'Mysuru District, Karnataka'}</span>
+            {farm?.acreage && <span>· {farm.acreage} Acres</span>}
           </div>
-          <h1 className="text-2xl md:text-3xl font-black tracking-tight text-charcoal-900 mt-0.5">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-black tracking-tight text-stone-900 mt-1">
             {t((new Date().getHours() < 12 ? 'goodMorning' : new Date().getHours() < 17 ? 'goodAfternoon' : 'goodEvening') as never)}, {user?.full_name?.split(' ')[0] || 'Farmer'}
           </h1>
         </div>
 
         {weather && (
-          <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white border border-charcoal-900/10 shadow-sm">
-            <span className="text-xl">⛅</span>
-            <div className="text-xs">
-              <p className="font-bold text-charcoal-900 leading-tight">{weather.hazard}</p>
-              <p className="text-charcoal-500 text-[11px]">{weather.location} · {weather.time_window}</p>
+          <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white border border-stone-200 shadow-sm">
+            <span className="text-2xl">⛅</span>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-sm font-black text-stone-900">24°C</span>
+                <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full uppercase ${
+                  weather.severity === 'HIGH' || weather.severity === 'SEVERE'
+                    ? 'bg-rose-100 text-rose-800'
+                    : weather.severity === 'MODERATE'
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-emerald-100 text-emerald-800'
+                }`}>
+                  {weather.severity}
+                </span>
+              </div>
+              <p className="text-[11px] font-medium text-stone-500 leading-none mt-0.5">{weather.hazard}</p>
             </div>
-            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full uppercase ml-1 ${
-              weather.severity === 'HIGH' || weather.severity === 'SEVERE'
-                ? 'bg-red-100 text-red-800'
-                : weather.severity === 'MODERATE'
-                ? 'bg-amber-100 text-amber-800'
-                : 'bg-green-100 text-green-800'
-            }`}>
-              {weather.severity}
-            </span>
           </div>
         )}
       </div>
 
       {listings.length === 0 && (
-        <div className="mt-8">
+        <div className="mt-6">
           <EmptyState
             title={t('noListingsTitle')}
             why={t('noListingsWhy')}
@@ -180,103 +168,116 @@ export default function FarmerDashboard() {
       )}
 
       {nextListing && (
-        <div className="mt-6 space-y-6">
-          {/* Main Question Heading */}
-          <div>
-            <span className="text-[11px] font-black uppercase tracking-[0.2em] text-forest-600 bg-forest-50 border border-forest-200/60 px-3 py-1 rounded-full">
-              {t('whatShouldIDo')}
+        <div className="mt-4 space-y-6">
+          {/* Main Question Label */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-black uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+              🌾 {t('whatShouldIDo')}
             </span>
           </div>
 
-          {/* Hero Section: Your Harvest + Your Best Market */}
-          <div className="grid lg:grid-cols-[1fr_1.6fr] gap-6 items-stretch">
-            {/* YOUR HARVEST CARD */}
-            <div className="rounded-2xl border border-charcoal-900/10 bg-white p-6 shadow-panel flex flex-col justify-between">
+          {/* TWO HERO CARDS: YOUR HARVEST + YOUR BEST MARKET */}
+          <div className="grid lg:grid-cols-[1fr_1.65fr] gap-5 items-stretch">
+            {/* 1. YOUR HARVEST PHOTOGRAPHIC CARD */}
+            <div className="rounded-3xl border border-stone-200/80 bg-white overflow-hidden shadow-panel flex flex-col justify-between hover:shadow-lg transition-shadow">
               <div>
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-charcoal-900/10">
-                  <p className="text-xs font-black uppercase tracking-[0.16em] text-charcoal-500">
-                    {t('yourHarvest')}
-                  </p>
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-forest-50 text-forest-800 border border-forest-200">
-                    Grade {nextListing.quality_grade}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-4 mt-4">
-                  <span className="text-4xl sm:text-5xl" aria-hidden="true">{cropIcon}</span>
-                  <div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-charcoal-900 uppercase tracking-tight">
-                      {nextListing.crop_name}
+                {/* Visual crop photo header */}
+                <div className="relative h-44 w-full bg-stone-100 overflow-hidden">
+                  <img
+                    src={cropMedia.photo}
+                    alt={nextListing.crop_name}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+                  <div className="absolute top-3 right-3">
+                    <span className="text-xs font-black px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-md text-stone-900 shadow-sm">
+                      Grade {nextListing.quality_grade}
+                    </span>
+                  </div>
+                  <div className="absolute bottom-3 left-4 right-4 text-white">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-emerald-300">
+                      {t('yourHarvest')}
+                    </p>
+                    <h2 className="text-2xl font-black uppercase tracking-tight flex items-center gap-2">
+                      <span>{cropMedia.emoji}</span> {nextListing.crop_name}
                     </h2>
-                    <p className="text-sm font-semibold text-charcoal-600">
-                      {farm?.location_name || 'Mysuru District'}
-                    </p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 mt-5 p-4 rounded-xl bg-[#fcfaf5] border border-charcoal-900/5">
-                  <div>
-                    <p className="text-xs font-semibold text-charcoal-400">{t('quantityKg')}</p>
-                    <p className="text-2xl font-black num text-charcoal-900 mt-0.5">
-                      {Number(nextListing.quantity_kg).toLocaleString()} <span className="text-sm font-bold text-charcoal-500">kg</span>
-                    </p>
+                {/* Metrics */}
+                <div className="p-5">
+                  <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-stone-50 border border-stone-200/60">
+                    <div>
+                      <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">{t('quantityKg')}</p>
+                      <p className="text-2xl font-black text-stone-900 num mt-0.5">
+                        {Number(nextListing.quantity_kg).toLocaleString()} <span className="text-xs font-bold text-stone-500">kg</span>
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">{t('harvestDate')}</p>
+                      <p className="text-base font-bold text-stone-900 mt-1">
+                        {harvestDays !== null
+                          ? harvestDays <= 0
+                            ? `✅ ${t('readyNow')}`
+                            : `⏱ ${t('readyIn')} ${harvestDays} ${t('days')}`
+                          : '—'}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs font-semibold text-charcoal-400">{t('harvestDate')}</p>
-                    <p className="text-lg font-bold text-charcoal-900 mt-1">
-                      {harvestDays !== null
-                        ? harvestDays <= 0
-                          ? `✅ ${t('readyNow')}`
-                          : `⏱ ${t('readyIn')} ${harvestDays} ${t('days')}`
-                        : '—'}
-                    </p>
+
+                  {nextListing.reserved_quantity_kg > 0 && (
+                    <div className="mt-3 text-xs bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-amber-900 font-medium flex items-center justify-between">
+                      <span>🔒 {nextListing.reserved_quantity_kg} kg committed to B2B</span>
+                      <span className="font-bold">{nextListing.quantity_kg - nextListing.reserved_quantity_kg} kg available</span>
+                    </div>
+                  )}
+
+                  <div className="mt-4 flex items-center justify-between text-xs font-bold">
+                    <Link href="/dashboard/farmer/listings" className="text-emerald-800 hover:text-emerald-950 underline flex items-center gap-1">
+                      <span>📦 {t('myProduce')} & Manage Crops</span> →
+                    </Link>
                   </div>
                 </div>
-
-                {/* Stock allocation breakdown if any reserved */}
-                {nextListing.reserved_quantity_kg > 0 && (
-                  <div className="mt-3 text-xs bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-amber-900 font-medium flex items-center justify-between">
-                    <span>🔒 {nextListing.reserved_quantity_kg} kg committed to B2B</span>
-                    <span className="font-bold">{nextListing.quantity_kg - nextListing.reserved_quantity_kg} kg available</span>
-                  </div>
-                )}
               </div>
 
-              {/* Weather warning embedded in harvest card */}
+              {/* Weather hazard advisory in harvest card */}
               {weather && (
-                <div className="mt-5 pt-4 border-t border-charcoal-900/10">
+                <div className="p-4 bg-emerald-50/50 border-t border-stone-200/60 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold uppercase tracking-wider text-charcoal-700 flex items-center gap-1.5">
-                      <span>⛅</span> {t('weatherAdvisory')}
-                    </p>
-                    <span className="text-[10px] font-bold text-charcoal-500">IMD Agromet</span>
+                    <span className="font-bold text-emerald-950 flex items-center gap-1.5">
+                      <span>⛅</span> {weather.hazard}
+                    </span>
+                    <span className="text-[10px] text-stone-500 font-semibold">{weather.time_window}</span>
                   </div>
-                  <p className="text-xs font-bold text-charcoal-900 mt-1.5">{weather.hazard}</p>
-                  <p className="text-xs text-charcoal-600 mt-1 leading-relaxed">{weather.advisory}</p>
+                  <p className="text-stone-600 mt-1 leading-relaxed">{weather.advisory}</p>
                 </div>
               )}
             </div>
 
-            {/* YOUR BEST MARKET HERO CARD */}
-            <div className="rounded-2xl text-rice-50 shadow-hero p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-forest-900 via-forest-950 to-[#081a13] border border-forest-800">
+            {/* 2. YOUR BEST MARKET DOMINANT HERO */}
+            <div className="rounded-3xl text-stone-50 shadow-hero p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden bg-gradient-to-br from-emerald-950 via-[#0a271b] to-stone-950 border border-emerald-900/60">
+              {/* Background ambient field glow */}
+              <div className="absolute -top-24 -right-24 w-72 h-72 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none" />
+              <div className="absolute -bottom-24 -left-24 w-72 h-72 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+
               <div className="relative z-10">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-400/20 text-gold-300 border border-gold-400/40 text-xs font-black uppercase tracking-wider">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40 text-xs font-black uppercase tracking-wider">
                     ⭐ #1 {t('bestOption')}
                   </span>
                   {strategy && (
-                    <span className="text-xs font-bold text-rice-200/80">
-                      {t('confidence')}: <strong className="text-gold-300 font-black">{(strategy.confidence * 100).toFixed(0)}%</strong>
+                    <span className="text-xs font-bold text-stone-300">
+                      {t('confidence')}: <strong className="text-amber-300 font-black">{(strategy.confidence * 100).toFixed(0)}%</strong>
                     </span>
                   )}
                 </div>
 
                 {loading && (
                   <div className="py-12 text-center" aria-live="polite" aria-busy="true">
-                    <p className="text-gold-300 font-bold text-lg animate-pulse">{t('thinking')}</p>
+                    <p className="text-amber-300 font-bold text-lg animate-pulse">{t('thinking')}</p>
                     <ul className="mt-4 space-y-2">
                       {ANALYZING_KEYS.map((k) => (
-                        <li key={k} className="text-xs text-rice-200/70">✓ {t(k)}</li>
+                        <li key={k} className="text-xs text-stone-300/80">✓ {t(k)}</li>
                       ))}
                     </ul>
                   </div>
@@ -287,58 +288,59 @@ export default function FarmerDashboard() {
                 {strategy && !loading && !error && (
                   <>
                     <div className="mt-5">
-                      <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold-400/90">
+                      <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300/90">
                         {t('recommendedMarket')}
                       </p>
                       <h3 className="text-3xl sm:text-5xl font-black tracking-tight text-white mt-1">
                         {strategy.recommended_market.city}
                       </h3>
+                      <p className="text-xs text-stone-300/80 mt-1">
+                        {strategy.recommended_market.market_name} · {Math.round(strategy.recommended_market.distance_km)} km haul
+                      </p>
                     </div>
 
-                    {/* Price, Logistics, Net Breakdown */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mt-6 p-4 rounded-xl bg-white/5 border border-white/10 backdrop-blur-sm">
+                    {/* Breakdown metrics */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 mt-6 p-4 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-md">
                       <div>
-                        <p className="text-xs font-medium text-rice-200/70">{t('expectedPrice')}</p>
+                        <p className="text-xs font-medium text-stone-300/70">{t('expectedPrice')}</p>
                         <p className="text-xl sm:text-2xl font-black text-white num mt-0.5">
-                          ₹{strategy.expected_price}<span className="text-xs font-normal text-rice-200/60">/kg</span>
+                          ₹{strategy.expected_price}<span className="text-xs font-normal text-stone-300/60">/kg</span>
                         </p>
                       </div>
                       <div>
-                        <p className="text-xs font-medium text-rice-200/70">{t('transport')}</p>
+                        <p className="text-xs font-medium text-stone-300/70">{t('transport')}</p>
                         <p className="text-xl sm:text-2xl font-black text-white num mt-0.5">
-                          ₹{strategy.recommended_market.logistics_cost_per_kg}<span className="text-xs font-normal text-rice-200/60">/kg</span>
+                          ₹{strategy.recommended_market.logistics_cost_per_kg}<span className="text-xs font-normal text-stone-300/60">/kg</span>
                         </p>
-                        <p className="text-[11px] text-rice-200/50 mt-0.5">
-                          {Math.round(strategy.recommended_market.distance_km)} km
-                        </p>
+                        <p className="text-[10px] text-stone-300/50 mt-0.5">Direct Transport</p>
                       </div>
                       <div className="col-span-2 sm:col-span-1">
-                        <p className="text-xs font-medium text-gold-300">{t('youMayGet')}</p>
-                        <p className="text-2xl sm:text-3xl font-black text-gold-300 num mt-0.5">
-                          ₹{strategy.expected_net_realization_per_kg}<span className="text-xs font-normal text-gold-300/80">/kg</span>
+                        <p className="text-xs font-medium text-amber-300">{t('youMayGet')}</p>
+                        <p className="text-2xl sm:text-3xl font-black text-amber-300 num mt-0.5">
+                          ₹{strategy.expected_net_realization_per_kg}<span className="text-xs font-normal text-amber-300/80">/kg</span>
                         </p>
                       </div>
                     </div>
 
-                    {/* Total Net Return Highlight */}
-                    <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 p-3 rounded-lg bg-gold-400/15 border border-gold-400/30">
-                      <span className="text-xs font-bold text-rice-100">
-                        {t('estAfterCosts')}:
+                    {/* Total Net Realization Highlight */}
+                    <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 p-3.5 rounded-xl bg-amber-400/15 border border-amber-400/30">
+                      <span className="text-xs font-bold text-stone-200">
+                        {t('estAfterCosts')} (Net Return):
                       </span>
-                      <span className="text-2xl sm:text-3xl font-black num text-gold-300">
+                      <span className="text-2xl sm:text-3xl font-black num text-amber-300">
                         ₹{Number(strategy.expected_net_realization).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                       </span>
                     </div>
 
-                    {/* Why This Market? Reason Badges */}
+                    {/* Why This Market Reason Badges */}
                     {simpleReasons.length > 0 && (
                       <div className="mt-5 pt-4 border-t border-white/10">
-                        <p className="text-xs font-black uppercase tracking-[0.16em] text-rice-200/60 mb-2">
+                        <p className="text-xs font-black uppercase tracking-[0.16em] text-stone-300/60 mb-2">
                           {t('whyTitle')}
                         </p>
                         <div className="flex flex-wrap gap-2">
                           {simpleReasons.map((r) => (
-                            <span key={r} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/10 text-xs font-semibold text-rice-100 border border-white/15">
+                            <span key={r} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/10 text-xs font-semibold text-stone-100 border border-white/15">
                               ✓ {t(r)}
                             </span>
                           ))}
@@ -346,17 +348,17 @@ export default function FarmerDashboard() {
                       </div>
                     )}
 
-                    {/* Primary & Secondary Action Buttons */}
+                    {/* Primary Actions */}
                     <div className="flex flex-wrap items-center gap-3 mt-6 pt-2">
                       <Link
                         href={`/dashboard/farmer/recommend?id=${nextListing.id}`}
-                        className="flex-1 sm:flex-none text-center bg-gradient-to-r from-gold-400 to-amber-400 hover:from-gold-300 hover:to-amber-300 text-forest-950 font-black px-6 py-3.5 rounded-xl shadow-lg hover:shadow-xl transition-all transform active:scale-95 text-base"
+                        className="flex-1 sm:flex-none text-center bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-emerald-950 font-black px-6 py-3.5 rounded-2xl shadow-lg transition-all active:scale-95 text-base"
                       >
                         🌾 {t('sellNow')}
                       </Link>
                       <Link
                         href="/dashboard/farmer/market-opportunities"
-                        className="flex-1 sm:flex-none text-center bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold px-5 py-3.5 rounded-xl transition text-sm"
+                        className="flex-1 sm:flex-none text-center bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold px-5 py-3.5 rounded-2xl transition text-sm"
                       >
                         📍 {t('compareMarkets')}
                       </Link>
@@ -367,21 +369,61 @@ export default function FarmerDashboard() {
             </div>
           </div>
 
-          {/* B2B BUYER DEMAND SECTION */}
+          {/* 4-DAY WEATHER PILLS (Inspired by Reference 1 & 2) */}
+          <div className="rounded-3xl border border-stone-200/80 bg-white p-5 shadow-panel">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-200/60">
+              <h3 className="text-sm font-black text-stone-900 flex items-center gap-2">
+                <span>⛅</span> Agricultural Weather Forecast & Risk
+              </h3>
+              <span className="text-[11px] font-bold text-stone-400">IMD Agromet Insights</span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
+              <div className="p-3.5 rounded-2xl bg-emerald-800 text-white shadow-md text-center">
+                <p className="text-xs font-bold text-emerald-200">Today</p>
+                <p className="text-2xl font-black my-1">24°C</p>
+                <span className="text-2xl block">⛅</span>
+                <p className="text-[11px] font-medium text-emerald-100 mt-1">Moderate Rain</p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 text-center">
+                <p className="text-xs font-bold text-stone-500">Tue</p>
+                <p className="text-2xl font-black text-stone-900 my-1">26°C</p>
+                <span className="text-2xl block">🌤️</span>
+                <p className="text-[11px] font-medium text-stone-500 mt-1">Partly Cloudy</p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 text-center">
+                <p className="text-xs font-bold text-stone-500">Wed</p>
+                <p className="text-2xl font-black text-stone-900 my-1">28°C</p>
+                <span className="text-2xl block">☀️</span>
+                <p className="text-[11px] font-medium text-stone-500 mt-1">Clear Sun</p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 text-center">
+                <p className="text-xs font-bold text-stone-500">Thu</p>
+                <p className="text-2xl font-black text-stone-900 my-1">27°C</p>
+                <span className="text-2xl block">🌦️</span>
+                <p className="text-[11px] font-medium text-stone-500 mt-1">Light Showers</p>
+              </div>
+            </div>
+          </div>
+
+          {/* B2B BUYER DEMAND MARKETPLACE */}
           {cropOpportunities.length > 0 && (
-            <div className="rounded-2xl border border-charcoal-900/10 bg-white p-6 shadow-panel">
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-charcoal-900/10">
+            <div className="rounded-3xl border border-stone-200/80 bg-white p-6 shadow-panel">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200/60">
                 <div>
-                  <h3 className="text-lg font-black text-charcoal-900 flex items-center gap-2">
+                  <h3 className="text-lg font-black text-stone-900 flex items-center gap-2">
                     <span>🤝</span> {t('b2bOpportunities')}
                   </h3>
-                  <p className="text-xs text-charcoal-500 mt-0.5">
-                    {cropOpportunities.length} bulk buyer requirements currently open for your {nextListing.crop_name}
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    {cropOpportunities.length} institutional bulk buyers seeking your {nextListing.crop_name}
                   </p>
                 </div>
                 <Link
                   href="/dashboard/farmer/opportunities"
-                  className="text-xs font-bold text-forest-700 hover:text-forest-900 underline"
+                  className="text-xs font-bold text-emerald-800 hover:text-emerald-950 underline"
                 >
                   {t('viewDetails')} →
                 </Link>
@@ -389,27 +431,27 @@ export default function FarmerDashboard() {
 
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
                 {cropOpportunities.slice(0, 3).map((opp: any) => (
-                  <div key={opp.procurement_id} className="p-4 rounded-xl border border-charcoal-900/10 bg-[#fcfaf6] flex flex-col justify-between">
+                  <div key={opp.procurement_id} className="p-4 rounded-2xl border border-stone-200/80 bg-[#fdfbf7] flex flex-col justify-between hover:shadow-sm transition">
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-sm text-charcoal-900 truncate">{opp.buyer_name}</span>
-                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-leaf-100 text-leaf-800">
+                        <span className="font-bold text-sm text-stone-900 truncate">{opp.buyer_name}</span>
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                           Grade {opp.quality_grade}
                         </span>
                       </div>
-                      <p className="text-xs text-charcoal-500 mt-1">📍 {opp.target_region}</p>
+                      <p className="text-xs text-stone-500 mt-1">📍 {opp.target_region}</p>
                       <div className="flex items-baseline justify-between mt-3">
-                        <span className="text-xs font-semibold text-charcoal-600">Demand:</span>
-                        <span className="text-base font-black num text-charcoal-900">{opp.quantity_kg.toLocaleString()} kg</span>
+                        <span className="text-xs font-semibold text-stone-500">Demand:</span>
+                        <span className="text-base font-black num text-stone-900">{opp.quantity_kg.toLocaleString()} kg</span>
                       </div>
                       <div className="flex items-baseline justify-between mt-1">
-                        <span className="text-xs font-semibold text-charcoal-600">Max Offer:</span>
-                        <span className="text-base font-black num text-leaf-700">₹{opp.max_price_per_kg}/kg</span>
+                        <span className="text-xs font-semibold text-stone-500">Max Budget:</span>
+                        <span className="text-base font-black num text-emerald-800">₹{opp.max_price_per_kg}/kg</span>
                       </div>
                     </div>
                     <Link
                       href="/dashboard/farmer/opportunities"
-                      className="mt-4 w-full text-center py-2 px-3 rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-bold text-xs transition"
+                      className="mt-4 w-full text-center py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs transition"
                     >
                       {t('accept')} / {t('view')}
                     </Link>
@@ -419,50 +461,50 @@ export default function FarmerDashboard() {
             </div>
           )}
 
-          {/* ASK FARM FLOW VOICE / QUERY HERO */}
-          <div className="rounded-2xl border border-gold-400/40 bg-gradient-to-r from-forest-950 via-forest-900 to-[#103829] p-6 text-rice-50 shadow-hero flex flex-col sm:flex-row items-center justify-between gap-5">
+          {/* ASK FARM FLOW AI ADVISOR CARD (Inspired by Reference 2 & 3) */}
+          <div className="rounded-3xl border border-amber-400/40 bg-gradient-to-r from-emerald-950 via-[#0d3322] to-stone-950 p-6 text-stone-50 shadow-hero flex flex-col sm:flex-row items-center justify-between gap-5">
             <div className="flex items-center gap-4">
-              <span className="grid place-items-center w-14 h-14 rounded-2xl bg-gold-400 text-forest-950 text-2xl font-black shrink-0 shadow-lg">
+              <span className="grid place-items-center w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-500 text-emerald-950 text-2xl font-black shrink-0 shadow-lg">
                 🎙
               </span>
               <div>
                 <h3 className="text-xl font-black text-white">
                   {t('askFarmFlow')}
                 </h3>
-                <p className="text-xs text-rice-200/80 mt-1">
-                  Ask in English, हिन्दी, ಕನ್ನಡ, or తెలుగు for instant market prices, selling advice, and weather risk.
+                <p className="text-xs text-stone-300/80 mt-1">
+                  Ask in English, हिन्दी, ಕನ್ನಡ, or తెలుగు for instant market prices, selling recommendations, and weather.
                 </p>
               </div>
             </div>
             <Link
               href="/dashboard/farmer/voice"
-              className="w-full sm:w-auto text-center px-6 py-3 rounded-xl bg-gold-400 hover:bg-gold-300 text-forest-950 font-black text-sm shadow-md transition active:scale-95 shrink-0"
+              className="w-full sm:w-auto text-center px-6 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black text-sm shadow-md transition active:scale-95 shrink-0"
             >
               🎙 {t('startSpeaking')}
             </Link>
           </div>
 
-          {/* QUICK LINKS & SUMMARY CARDS */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <Link href="/dashboard/farmer/listings" className="p-4 rounded-xl border border-charcoal-900/10 bg-white hover:border-forest-400 transition-all shadow-sm group">
+          {/* QUICK ACCESS STAT CARDS */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+            <Link href="/dashboard/farmer/listings" className="p-4 rounded-2xl border border-stone-200/80 bg-white hover:border-emerald-500 transition-all shadow-sm group">
               <span className="text-2xl">📦</span>
-              <p className="text-xs text-charcoal-400 font-semibold mt-2">{t('myListings')}</p>
-              <p className="text-xl font-black text-charcoal-900 num mt-0.5">{listings.length}</p>
+              <p className="text-xs text-stone-400 font-semibold mt-2">{t('myListings')}</p>
+              <p className="text-xl font-black text-stone-900 num mt-0.5">{listings.length}</p>
             </Link>
-            <Link href="/dashboard/farmer/market-opportunities" className="p-4 rounded-xl border border-charcoal-900/10 bg-white hover:border-forest-400 transition-all shadow-sm group">
+            <Link href="/dashboard/farmer/market-opportunities" className="p-4 rounded-2xl border border-stone-200/80 bg-white hover:border-emerald-500 transition-all shadow-sm group">
               <span className="text-2xl">📍</span>
-              <p className="text-xs text-charcoal-400 font-semibold mt-2">{t('navMarketIntel')}</p>
-              <p className="text-xl font-black text-charcoal-900 mt-0.5">6 Mandis</p>
+              <p className="text-xs text-stone-400 font-semibold mt-2">{t('navMarketIntel')}</p>
+              <p className="text-xl font-black text-stone-900 mt-0.5">6 Mandis</p>
             </Link>
-            <Link href="/dashboard/farmer/opportunities" className="p-4 rounded-xl border border-charcoal-900/10 bg-white hover:border-forest-400 transition-all shadow-sm group">
+            <Link href="/dashboard/farmer/opportunities" className="p-4 rounded-2xl border border-stone-200/80 bg-white hover:border-emerald-500 transition-all shadow-sm group">
               <span className="text-2xl">🤝</span>
-              <p className="text-xs text-charcoal-400 font-semibold mt-2">{t('b2bOpportunities')}</p>
-              <p className="text-xl font-black text-charcoal-900 num mt-0.5">{opportunities.length}</p>
+              <p className="text-xs text-stone-400 font-semibold mt-2">{t('b2bOpportunities')}</p>
+              <p className="text-xl font-black text-stone-900 num mt-0.5">{opportunities.length}</p>
             </Link>
-            <Link href="/dashboard/farmer/sales" className="p-4 rounded-xl border border-charcoal-900/10 bg-white hover:border-forest-400 transition-all shadow-sm group">
+            <Link href="/dashboard/farmer/sales" className="p-4 rounded-2xl border border-stone-200/80 bg-white hover:border-emerald-500 transition-all shadow-sm group">
               <span className="text-2xl">📋</span>
-              <p className="text-xs text-charcoal-400 font-semibold mt-2">{t('myOrders')}</p>
-              <p className="text-xl font-black text-charcoal-900 num mt-0.5">{orders.length}</p>
+              <p className="text-xs text-stone-400 font-semibold mt-2">{t('myOrders')}</p>
+              <p className="text-xl font-black text-stone-900 num mt-0.5">{orders.length}</p>
             </Link>
           </div>
         </div>

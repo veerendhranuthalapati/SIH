@@ -186,6 +186,29 @@ def update_listing(
     return _listing_out(db, listing)
 
 
+@router.delete("/listings/{listing_id}")
+def delete_listing(
+    listing_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.FARMER)),
+):
+    if not current_user.farm:
+        raise HTTPException(status_code=404, detail="Farm not found")
+    listing = db.query(ProduceListing).filter(
+        ProduceListing.id == listing_id, ProduceListing.farm_id == current_user.farm.id
+    ).first()
+    if not listing:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    if (listing.reserved_quantity_kg or 0.0) > 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot delete listing with active committed B2B reservations",
+        )
+    db.delete(listing)
+    db.commit()
+    return {"status": "deleted", "id": listing_id}
+
+
 @router.get("/{farmer_id}/profile", response_model=FarmerProfileOut)
 def farmer_profile(farmer_id: int, db: Session = Depends(get_db)):
     farmer = db.query(User).filter(User.id == farmer_id, User.role == UserRole.FARMER).first()

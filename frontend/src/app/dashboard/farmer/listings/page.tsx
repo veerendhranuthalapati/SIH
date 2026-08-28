@@ -3,24 +3,12 @@
 import DashboardLayout from '@/components/DashboardLayout';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
+import { getCropMedia } from '@/lib/cropImages';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
-const CROP_ICONS: Record<string, string> = {
-  tomato: '🍅',
-  tomatoes: '🍅',
-  onion: '🧅',
-  onions: '🧅',
-  potato: '🥔',
-  potatoes: '🥔',
-  chili: '🌶️',
-  carrot: '🥕',
-  rice: '🌾',
-  wheat: '🌾',
-};
-
 const EMPTY_FORM = {
-  crop_name: '',
+  crop_name: 'Tomato',
   quantity_kg: '',
   quality_grade: 'A',
   expected_harvest_date: '',
@@ -37,6 +25,7 @@ export default function FarmerListingsPage() {
   const [message, setMessage] = useState('');
   const [editing, setEditing] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({ price_per_kg: '', quantity_kg: '' });
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   useEffect(() => {
     refresh();
@@ -81,6 +70,22 @@ export default function FarmerListingsPage() {
     }
   }
 
+  async function deleteCrop(id: number, cropName: string) {
+    if (!confirm(`Are you sure you want to delete this ${cropName} listing from your farm produce?`)) return;
+    setDeletingId(id);
+    setError('');
+    try {
+      await api.deleteListing(id);
+      setMessage(`✓ ${cropName} listing removed successfully.`);
+      setTimeout(() => setMessage(''), 3000);
+      refresh();
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete listing. Ensure no active B2B commitments exist.');
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   async function toggleAvailability(l: any) {
     await api.updateListing(l.id, { is_available: !l.is_available });
     refresh();
@@ -88,52 +93,67 @@ export default function FarmerListingsPage() {
 
   return (
     <DashboardLayout>
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-charcoal-900/10">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-stone-200">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-forest-700">📦 Inventory & Harvests</span>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-charcoal-900 mt-0.5">
-            {t('myProduce') || 'My Produce Inventory'}
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 text-emerald-950 text-xs font-bold shadow-sm">
+            <span>📦</span>
+            <span>Produce Inventory & Harvest Records</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-stone-900 mt-1">
+            {t('myProduce') || 'My Farm Produce'}
           </h1>
-          <p className="text-xs sm:text-sm text-charcoal-500 mt-0.5">
-            Manage your crop listings, track reserved bulk orders, and find the best market.
+          <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
+            Manage your crop listings, committed bulk inventory, asking prices, and remove past harvests.
           </p>
         </div>
 
         <button
           onClick={() => setShowAddForm((s) => !s)}
-          className="bg-forest-900 hover:bg-forest-800 text-gold-300 font-bold px-4 py-2.5 rounded-xl shadow-md transition active:scale-95 text-sm flex items-center gap-2"
+          className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-bold px-5 py-2.5 rounded-2xl shadow-md transition active:scale-95 text-sm flex items-center gap-2"
         >
-          <span>{showAddForm ? '✕ Close' : '+ Add New Produce'}</span>
+          <span>{showAddForm ? '✕ Close Form' : '+ Add New Harvest'}</span>
         </button>
       </div>
 
       {message && (
-        <div className="mt-4 p-3 rounded-xl bg-leaf-50 border border-leaf-300 text-leaf-900 text-sm font-semibold flex items-center gap-2 animate-rise">
+        <div className="mt-4 p-3 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs font-bold flex items-center gap-2 animate-rise">
           <span>✅</span> {message}
+        </div>
+      )}
+
+      {error && (
+        <div className="mt-4 p-3 rounded-2xl bg-rose-50 border border-rose-300 text-rose-950 text-xs font-bold flex items-center gap-2 animate-rise">
+          <span>⚠️</span> {error}
         </div>
       )}
 
       {/* Add Produce Form Drawer */}
       {showAddForm && (
-        <div className="mt-6 rounded-2xl border border-forest-800/30 bg-white p-6 shadow-panel animate-rise">
-          <h2 className="text-lg font-black text-charcoal-900 mb-4 flex items-center gap-2">
+        <div className="mt-6 rounded-3xl border border-stone-200 bg-white p-6 shadow-panel animate-rise">
+          <h2 className="text-lg font-black text-stone-900 mb-4 flex items-center gap-2">
             <span>🌱</span> Add New Harvest Listing
           </h2>
           <form onSubmit={createListing} className="grid sm:grid-cols-2 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-bold text-charcoal-700 uppercase tracking-wider mb-1">
+              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
                 {t('crop')} *
               </label>
-              <input
+              <select
                 className="input"
-                placeholder="e.g. Tomato, Onion, Potato"
-                required
                 value={form.crop_name}
                 onChange={(e) => setForm({ ...form, crop_name: e.target.value })}
-              />
+              >
+                <option value="Tomato">🍅 Tomato</option>
+                <option value="Onion">🧅 Onion</option>
+                <option value="Potato">🥔 Potato</option>
+                <option value="Rice">🌾 Rice / Paddy</option>
+                <option value="Wheat">🌾 Wheat</option>
+                <option value="Chili">🌶️ Green Chili</option>
+                <option value="Carrot">🥕 Carrot</option>
+              </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-charcoal-700 uppercase tracking-wider mb-1">
+              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
                 {t('quantityKg')} *
               </label>
               <input
@@ -147,7 +167,7 @@ export default function FarmerListingsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-charcoal-700 uppercase tracking-wider mb-1">
+              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
                 {t('grade')} *
               </label>
               <select
@@ -161,7 +181,7 @@ export default function FarmerListingsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-bold text-charcoal-700 uppercase tracking-wider mb-1">
+              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
                 {t('harvestDate')} *
               </label>
               <input
@@ -173,8 +193,8 @@ export default function FarmerListingsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-charcoal-700 uppercase tracking-wider mb-1">
-                Expected Price (₹/kg)
+              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
+                Asking Price (₹/kg)
               </label>
               <input
                 className="input"
@@ -186,7 +206,7 @@ export default function FarmerListingsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-charcoal-700 uppercase tracking-wider mb-1">
+              <label className="block text-xs font-bold text-stone-700 uppercase tracking-wider mb-1">
                 Notes / Variety
               </label>
               <input
@@ -209,83 +229,93 @@ export default function FarmerListingsPage() {
                 ✓ Save Produce Listing
               </button>
             </div>
-
-            {error && <p className="text-red-600 text-xs font-semibold sm:col-span-3">{error}</p>}
           </form>
         </div>
       )}
 
-      {/* Produce Cards Grid */}
+      {/* Produce Cards Grid with Photographic Thumbnails & Delete Option */}
       <div className="mt-6 grid sm:grid-cols-2 gap-5">
         {listings.map((l) => {
-          const icon = CROP_ICONS[l.crop_name.toLowerCase()] || '🌾';
+          const media = getCropMedia(l.crop_name);
           const availableKg = Math.max(0, (l.quantity_kg || 0) - (l.reserved_quantity_kg || 0));
           const isAvailable = l.is_available && availableKg > 0;
 
           return (
             <div
               key={l.id}
-              className="rounded-2xl border border-charcoal-900/10 bg-white p-6 shadow-panel flex flex-col justify-between hover:border-forest-400/50 transition-all"
+              className="rounded-3xl border border-stone-200 bg-white overflow-hidden shadow-panel flex flex-col justify-between hover:shadow-lg transition-all"
             >
               <div>
-                <div className="flex items-start justify-between gap-3 pb-3 border-b border-charcoal-900/10">
-                  <div className="flex items-center gap-3">
-                    <span className="text-3xl sm:text-4xl">{icon}</span>
+                {/* Visual Header Image */}
+                <div className="relative h-36 w-full bg-stone-100 overflow-hidden">
+                  <img
+                    src={media.photo}
+                    alt={l.crop_name}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                  <div className="absolute top-3 right-3 flex items-center gap-2">
+                    <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-white/90 backdrop-blur-md text-stone-900 shadow-sm">
+                      Grade {l.quality_grade}
+                    </span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                      isAvailable ? 'bg-emerald-500 text-white' : 'bg-stone-500 text-white'
+                    }`}>
+                      {isAvailable ? 'Active' : 'Closed'}
+                    </span>
+                  </div>
+
+                  <div className="absolute bottom-3 left-4 right-4 text-white">
+                    <h3 className="text-2xl font-black uppercase tracking-tight flex items-center gap-2">
+                      <span>{media.emoji}</span> {l.crop_name}
+                    </h3>
+                    <p className="text-xs text-stone-300">
+                      Harvest Date: {new Date(l.expected_harvest_date).toLocaleDateString()}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-5">
+                  <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-stone-50 border border-stone-200/60 text-xs">
                     <div>
-                      <h3 className="text-xl font-black text-charcoal-900 uppercase tracking-tight">
-                        {l.crop_name}
-                      </h3>
-                      <p className="text-xs font-semibold text-charcoal-500">
-                        Harvest: {new Date(l.expected_harvest_date).toLocaleDateString()}
+                      <p className="text-[11px] font-bold text-stone-400 uppercase">Total Harvest</p>
+                      <p className="text-xl font-black text-stone-900 num mt-0.5">
+                        {Number(l.quantity_kg).toLocaleString()} <span className="text-xs font-bold text-stone-500">kg</span>
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold text-stone-400 uppercase">Asking Price</p>
+                      <p className="text-lg font-bold text-stone-900 num mt-0.5">
+                        {l.price_per_kg ? `₹${l.price_per_kg}/kg` : 'Market Rate'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold text-stone-400 uppercase">Available Stock</p>
+                      <p className="text-base font-black text-emerald-700 num mt-0.5">
+                        {Number(availableKg).toLocaleString()} kg
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold text-stone-400 uppercase">Committed B2B</p>
+                      <p className="text-base font-bold text-amber-800 num mt-0.5">
+                        {l.reserved_quantity_kg || 0} kg
                       </p>
                     </div>
                   </div>
-                  <span className={`text-xs font-bold px-2.5 py-1 rounded-full uppercase tracking-wider ${
-                    isAvailable ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'
-                  }`}>
-                    {isAvailable ? 'Available' : 'Committed / Closed'}
-                  </span>
-                </div>
 
-                <div className="grid grid-cols-2 gap-3 mt-4 p-3.5 rounded-xl bg-[#fcfaf6] border border-charcoal-900/5">
-                  <div>
-                    <p className="text-[11px] font-semibold text-charcoal-400">Total Harvest</p>
-                    <p className="text-xl font-black text-charcoal-900 num mt-0.5">
-                      {Number(l.quantity_kg).toLocaleString()} <span className="text-xs font-bold text-charcoal-500">kg</span>
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-semibold text-charcoal-400">Quality Grade</p>
-                    <p className="text-lg font-bold text-forest-800 mt-0.5">
-                      Grade {l.quality_grade}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-semibold text-charcoal-400">Available Stock</p>
-                    <p className="text-lg font-black text-leaf-700 num mt-0.5">
-                      {Number(availableKg).toLocaleString()} kg
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-semibold text-charcoal-400">Asking Price</p>
-                    <p className="text-lg font-bold text-charcoal-900 num mt-0.5">
-                      {l.price_per_kg ? `₹${l.price_per_kg}/kg` : 'Market Price'}
-                    </p>
-                  </div>
+                  {l.reserved_quantity_kg > 0 && (
+                    <div className="mt-3 text-xs bg-amber-50 border border-amber-200 rounded-xl p-2 text-amber-900 font-medium">
+                      🔒 {l.reserved_quantity_kg} kg committed to active B2B supply plan
+                    </div>
+                  )}
                 </div>
-
-                {l.reserved_quantity_kg > 0 && (
-                  <div className="mt-3 text-xs bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-900 font-medium flex items-center justify-between">
-                    <span>🔒 {l.reserved_quantity_kg} kg committed to B2B supply</span>
-                    <span className="font-bold">{availableKg} kg unreserved</span>
-                  </div>
-                )}
               </div>
 
-              <div className="mt-5 pt-4 border-t border-charcoal-900/10 flex flex-wrap items-center justify-between gap-2">
+              {/* Bottom Actions Bar with Delete Crop Button */}
+              <div className="p-5 pt-0 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-4">
                 <Link
                   href={`/dashboard/farmer/market-opportunities?listing=${l.id}`}
-                  className="bg-forest-900 hover:bg-forest-800 text-gold-300 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition active:scale-95 shadow-sm"
+                  className="bg-emerald-900 hover:bg-emerald-800 text-amber-300 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 transition active:scale-95 shadow-sm"
                 >
                   📍 {t('navMarketIntel') || 'Best Market'}
                 </Link>
@@ -318,7 +348,7 @@ export default function FarmerListingsPage() {
                   ) : (
                     <>
                       <button
-                        className="btn-secondary !py-1.5 !px-2.5 text-xs"
+                        className="btn-secondary !py-1.5 !px-2.5 text-xs text-stone-700"
                         onClick={() => {
                           setEditing(l.id);
                           setEditForm({ price_per_kg: String(l.price_per_kg ?? ''), quantity_kg: String(l.quantity_kg) });
@@ -327,10 +357,18 @@ export default function FarmerListingsPage() {
                         ✏️ Edit
                       </button>
                       <button
-                        className="btn-secondary !py-1.5 !px-2.5 text-xs text-charcoal-600"
+                        className="btn-secondary !py-1.5 !px-2.5 text-xs text-stone-600"
                         onClick={() => toggleAvailability(l)}
                       >
                         {l.is_available ? 'Pause' : 'Activate'}
+                      </button>
+                      <button
+                        disabled={deletingId === l.id}
+                        className="btn-secondary !py-1.5 !px-2.5 text-xs text-rose-600 hover:bg-rose-50 hover:border-rose-300 transition"
+                        title="Delete Crop Listing"
+                        onClick={() => deleteCrop(l.id, l.crop_name)}
+                      >
+                        🗑️ Delete
                       </button>
                     </>
                   )}
@@ -341,15 +379,17 @@ export default function FarmerListingsPage() {
         })}
 
         {listings.length === 0 && (
-          <div className="sm:col-span-2 p-8 text-center bg-white rounded-2xl border border-charcoal-900/10">
-            <p className="text-3xl mb-2">🌾</p>
-            <h3 className="font-bold text-charcoal-900">No active produce listings</h3>
-            <p className="text-xs text-charcoal-500 mt-1">Add your ready harvest to get AI selling recommendations.</p>
+          <div className="sm:col-span-2 p-12 text-center bg-white rounded-3xl border border-stone-200">
+            <p className="text-4xl mb-2">🌾</p>
+            <h3 className="font-bold text-stone-900">No active produce listings</h3>
+            <p className="text-xs text-stone-500 mt-1 max-w-sm mx-auto">
+              Add your ready harvest to start receiving AI selling recommendations and bulk buyer offers.
+            </p>
             <button
               onClick={() => setShowAddForm(true)}
-              className="btn-primary text-xs mt-4"
+              className="btn-primary text-xs mt-4 shadow-md"
             >
-              + Add Produce Listing
+              + Add Produce Harvest
             </button>
           </div>
         )}

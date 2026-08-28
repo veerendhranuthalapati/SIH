@@ -14,33 +14,32 @@ export function BottomNav() {
 
   const items = [
     { label: t('navCockpit') || 'Home', href: '/dashboard/farmer', icon: '🌾' },
+    { label: t('navMarketIntel') || 'Markets', href: '/dashboard/farmer/market-opportunities', icon: '📍' },
     { label: t('myListings') || 'Produce', href: '/dashboard/farmer/listings', icon: '📦' },
-    { label: t('navMarketIntel') || 'Best Market', href: '/dashboard/farmer/market-opportunities', icon: '📍' },
     { label: t('b2bOpportunities') || 'Buyers', href: '/dashboard/farmer/opportunities', icon: '🤝' },
     { label: t('myOrders') || 'Orders', href: '/dashboard/farmer/sales', icon: '📋' },
-    { label: t('askFarmFlow') || 'Ask AI', href: '/dashboard/farmer/voice', icon: '🎙' },
   ];
 
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-forest-950/95 backdrop-blur-md border-t border-white/10 px-2 py-1.5 shadow-[0_-10px_25px_rgba(0,0,0,0.3)]"
+      className="md:hidden fixed bottom-3 left-4 right-4 z-40 bg-stone-900/90 backdrop-blur-xl border border-white/15 px-3 py-2 rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.35)]"
     >
-      <div className="flex items-center justify-around max-w-md mx-auto">
+      <div className="flex items-center justify-between max-w-sm mx-auto">
         {items.map((item) => {
           const active = pathname === item.href;
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-all min-w-[52px] ${
+              className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition-all ${
                 active
-                  ? 'text-gold-300 font-bold scale-105'
-                  : 'text-rice-200/70 hover:text-white'
+                  ? 'bg-emerald-600/80 text-white font-bold shadow-sm scale-105'
+                  : 'text-stone-300 hover:text-white'
               }`}
             >
               <span className="text-lg leading-none mb-0.5">{item.icon}</span>
-              <span className="text-[10px] tracking-tight truncate max-w-[60px] text-center">
+              <span className="text-[10px] tracking-tight truncate max-w-[55px] text-center">
                 {item.label}
               </span>
             </Link>
