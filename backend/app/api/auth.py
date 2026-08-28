@@ -52,11 +52,11 @@ def register(payload: UserCreate, db: Session = Depends(get_db)):
             owner_id=user.id,
             name=farm_name,
             location_name=loc_name,
-            district="Mysuru",
-            state="Karnataka",
+            district=payload.district or "Mysuru",
+            state=payload.state or "Karnataka",
             latitude=12.2958,
             longitude=76.6394,
-            acreage=5.0,
+            acreage=payload.acreage if payload.acreage is not None and payload.acreage > 0 else 5.0,
             description=f"Primary produce: {payload.primary_produce}" if payload.primary_produce else None,
         )
         db.add(farm)

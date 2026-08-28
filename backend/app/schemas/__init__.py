@@ -40,6 +40,9 @@ class UserCreate(BaseModel):
     fleet_info: str | None = None
     vehicle_type: str | None = None
     vehicle_capacity_kg: float | None = None
+    acreage: float | None = None
+    district: str | None = None
+    state: str | None = None
 
     @field_validator("role")
     @classmethod
