@@ -65,6 +65,22 @@ def startup():
     logger.info("%s started", settings.app_name)
 
 
+@app.get("/")
+def root():
+    return {
+        "status": "online",
+        "app": "FARM FLOW",
+        "tagline": "AI-powered farm-to-market decision intelligence",
+        "health": "/api/health",
+        "docs": "/docs",
+    }
+
+
+@app.get("/health")
+def health_root():
+    return {"status": "ok", "app": "FARM FLOW"}
+
+
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "app": settings.app_name}
+    return {"status": "ok", "app": "FARM FLOW"}
