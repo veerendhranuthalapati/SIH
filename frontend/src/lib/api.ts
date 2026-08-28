@@ -152,10 +152,14 @@ export const api = {
     return apiFetch<any>(`/api/recommendations/analyze?${q}`, { method: 'POST' });
   },
   createOrder: (data: object) => apiFetch<any>('/api/orders/', { method: 'POST', body: JSON.stringify(data) }),
+  createFarmerDispatch: (data: { listing_id: number; quantity_kg: number; market_city: string; price_per_kg: number; logistics_cost_per_kg?: number }) =>
+    apiFetch<any>('/api/orders/farmer-dispatch', { method: 'POST', body: JSON.stringify(data) }),
   myOrders: () => apiFetch<any[]>('/api/orders/my'),
   mySales: () => apiFetch<any[]>('/api/orders/sales'),
   procurements: () => apiFetch<any[]>('/api/procurement/requests'),
   opportunities: () => apiFetch<any[]>('/api/procurement/opportunities'),
+  proposeSupply: (procurementId: number, data: { quantity_kg: number; price_per_kg?: number; listing_id?: number }) =>
+    apiFetch<any>(`/api/procurement/requests/${procurementId}/propose-supply`, { method: 'POST', body: JSON.stringify(data) }),
   createProcurement: (data: object) => apiFetch<any>('/api/procurement/requests', { method: 'POST', body: JSON.stringify(data) }),
   aggregate: (id: number) => apiFetch<any>(`/api/procurement/requests/${id}/aggregate`, { method: 'POST' }),
   optimizeRoute: (aggId: number) => apiFetch<any>(`/api/procurement/aggregations/${aggId}/route`, { method: 'POST' }),

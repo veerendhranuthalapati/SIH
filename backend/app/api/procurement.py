@@ -31,6 +31,7 @@ from app.schemas import (
     ProviderOut,
     ProviderSelectIn,
     RouteOut,
+    SupplyProposalIn,
 )
 from app.services.notifications import notify
 from app.services.inventory import release_listing, reserve_listing
@@ -152,6 +153,97 @@ def list_procurements(db: Session = Depends(get_db)):
             )
         )
     return result
+
+
+@router.post("/requests/{request_id}/propose-supply")
+def propose_supply_to_procurement(
+    request_id: int,
+    payload: SupplyProposalIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.FARMER)),
+):
+    req = db.query(ProcurementRequest).filter(ProcurementRequest.id == request_id).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Procurement request not found")
+    if not current_user.farm:
+        raise HTTPException(status_code=404, detail="Farmer farm not registered")
+
+    listing = None
+    if payload.listing_id:
+        listing = db.query(ProduceListing).filter(
+            ProduceListing.id == payload.listing_id,
+            ProduceListing.farm_id == current_user.farm.id,
+        ).first()
+    if not listing:
+        listing = db.query(ProduceListing).filter(
+            ProduceListing.farm_id == current_user.farm.id,
+            ProduceListing.crop_name.ilike(req.crop_name),
+            ProduceListing.is_available == True,
+        ).first()
+
+    available_kg = listing.available_quantity_kg if listing else payload.quantity_kg
+    if payload.quantity_kg > available_kg:
+        raise HTTPException(status_code=400, detail=f"Only {available_kg:.0f} kg available from your listing")
+
+    price = payload.price_per_kg or req.max_price_per_kg or (listing.price_per_kg if listing else 25.0) or 25.0
+
+    agg = db.query(SupplyAggregation).filter(SupplyAggregation.procurement_id == req.id).first()
+    if not agg:
+        agg = SupplyAggregation(
+            procurement_id=req.id,
+            total_quantity_kg=payload.quantity_kg,
+            avg_price_per_kg=price,
+            status="proposed",
+            explanation=f"Direct farmer supply offer by {current_user.full_name}",
+        )
+        db.add(agg)
+        db.flush()
+    else:
+        agg.total_quantity_kg = (agg.total_quantity_kg or 0.0) + payload.quantity_kg
+
+    existing_item = db.query(AggregationItem).filter(
+        AggregationItem.aggregation_id == agg.id,
+        AggregationItem.farmer_id == current_user.id,
+    ).first()
+
+    if existing_item:
+        existing_item.quantity_kg = payload.quantity_kg
+        existing_item.price_per_kg = price
+        existing_item.status = "accepted"
+        existing_item.accepted_quantity_kg = payload.quantity_kg
+    else:
+        item = AggregationItem(
+            aggregation_id=agg.id,
+            farmer_id=current_user.id,
+            listing_id=listing.id if listing else None,
+            quantity_kg=payload.quantity_kg,
+            price_per_kg=price,
+            distance_km=0.0,
+            status="accepted",
+            accepted_quantity_kg=payload.quantity_kg,
+        )
+        db.add(item)
+
+    if listing:
+        reserve_listing(db, listing, payload.quantity_kg)
+
+    req.allocated_quantity_kg = (req.allocated_quantity_kg or 0.0) + payload.quantity_kg
+    db.commit()
+
+    notify(
+        db,
+        req.buyer_id,
+        "farmer_offer",
+        f"New Supply Offer from {current_user.full_name}",
+        body=f"{current_user.full_name} offered {payload.quantity_kg:.0f} kg {req.crop_name} at ₹{price}/kg.",
+        link_path="/dashboard/b2b_buyer/aggregate",
+    )
+    return {
+        "success": True,
+        "message": f"Supply commitment of {payload.quantity_kg:.0f} kg {req.crop_name} confirmed!",
+        "aggregation_id": agg.id,
+        "allocated_quantity_kg": req.allocated_quantity_kg,
+    }
 
 
 @router.post("/requests/{request_id}/aggregate", response_model=AggregationOut)

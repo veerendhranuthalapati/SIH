@@ -17,7 +17,7 @@ from app.models import (
     User,
     UserRole,
 )
-from app.schemas import OrderCreate, OrderOut
+from app.schemas import FarmerDispatchIn, OrderCreate, OrderOut
 from app.services.inventory import release_listing, reserve_listing
 from app.services.notifications import notify
 
@@ -110,6 +110,62 @@ def create_order(
             body=f"₹{total:.2f} total. Check your Sales page for details.",
             link_path="/dashboard/farmer/sales",
         )
+    db.commit()
+    db.refresh(order)
+    return _order_out(order)
+
+
+@router.post("/farmer-dispatch", response_model=OrderOut)
+def create_farmer_dispatch(
+    payload: FarmerDispatchIn,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.FARMER)),
+):
+    if not current_user.farm:
+        raise HTTPException(status_code=404, detail="Farm not found")
+    listing = db.query(ProduceListing).filter(
+        ProduceListing.id == payload.listing_id,
+        ProduceListing.farm_id == current_user.farm.id,
+    ).first()
+    if not listing:
+        raise HTTPException(status_code=404, detail="Listing not found")
+    if payload.quantity_kg > listing.available_quantity_kg:
+        raise HTTPException(status_code=400, detail=f"Only {listing.available_quantity_kg:.0f} kg available")
+
+    subtotal = payload.price_per_kg * payload.quantity_kg
+    logistics = round(payload.logistics_cost_per_kg * payload.quantity_kg, 2)
+    platform = round(subtotal * settings.platform_fee_percent / 100, 2)
+    total = round(subtotal - logistics - platform, 2)
+
+    reserve_listing(db, listing, payload.quantity_kg)
+
+    provider = db.query(User).filter(User.role == UserRole.LOGISTICS).first()
+
+    order = Order(
+        buyer_id=current_user.id,
+        seller_id=current_user.id,
+        listing_id=listing.id,
+        crop_name=listing.crop_name,
+        quantity_kg=payload.quantity_kg,
+        price_per_kg=payload.price_per_kg,
+        logistics_cost=logistics,
+        platform_fee=platform,
+        total_amount=total,
+        status=OrderStatus.CONFIRMED,
+        delivery_type="mandi_dispatch",
+        destination_address=f"{payload.market_city} Mandi Yard",
+        logistics_provider_id=provider.id if provider else None,
+    )
+    db.add(order)
+    db.flush()
+
+    shipment = Shipment(
+        order_id=order.id,
+        status=OrderStatus.CONFIRMED,
+        logistics_provider_id=provider.id if provider else None,
+        estimated_pickup=datetime.utcnow(),
+    )
+    db.add(shipment)
     db.commit()
     db.refresh(order)
     return _order_out(order)

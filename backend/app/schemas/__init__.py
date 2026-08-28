@@ -246,12 +246,25 @@ class ProviderSelectIn(BaseModel):
     provider_id: int
 
 
+class SupplyProposalIn(BaseModel):
+    quantity_kg: float
+    price_per_kg: float | None = None
+    listing_id: int | None = None
+
 
 class OrderCreate(BaseModel):
     listing_id: int
     quantity_kg: float
     delivery_type: str = "delivery"
     destination_address: str | None = None
+
+
+class FarmerDispatchIn(BaseModel):
+    listing_id: int
+    quantity_kg: float
+    market_city: str
+    price_per_kg: float
+    logistics_cost_per_kg: float = 1.8
 
 
 class OrderOut(BaseModel):
